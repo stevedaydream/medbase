@@ -246,8 +246,26 @@ export function opEnsureMonths(s: OpsState, today: Date, actor: string, now: str
     cur = applyToState(cur, q);
   };
 
+  const inactive = new Set(s.people.filter(p => !p.active).map(p => p.id));
+  const nameOf = (id: string) => s.people.find(x => x.id === id)?.name ?? id;
+
+  // 開放預班中的月份：移除人員主檔已停用（離職／留職停薪）的人；已開始排班、已發布的月份保留歷史不動
+  const cleaned: string[] = [];
+  for (const ym of yms) {
+    const m = cur.months[ym];
+    if (m.status !== "open") continue;
+    const gone = m.roster.filter(r => inactive.has(r.personId)).map(r => r.personId);
+    if (!gone.length) continue;
+    const out = clone(m);
+    out.roster = m.roster.filter(r => !inactive.has(r.personId));
+    for (const id of gone) { delete out.schedule[id]; delete out.origin[id]; }
+    put(out);
+    p.logs.push({ scope: ym, action: "移除停用人員", detail: gone.map(nameOf).join("、"), actor });
+    if (m.prefilled !== false) cleaned.push(ym);
+  }
+
   for (let ym = nextYm(yms[yms.length - 1]); ym <= end; ym = nextYm(ym)) {
-    const m = newMonthFrom(cur.months[prevYm(ym)], ym);
+    const m = newMonthFrom(cur.months[prevYm(ym)], ym, inactive);
     m.prefilled = false;
     put(m, cur.prebooks[ym] ? undefined : { ym, cells: {} });
     p.logs.push({ scope: ym, action: "自動建立月份", detail: `遠期月份（只開放登記休假），範圍到 ${end}`, actor });
@@ -272,7 +290,8 @@ export function opEnsureMonths(s: OpsState, today: Date, actor: string, now: str
     }
   }
 
-  if (entered.length) p = mergePatch(p, opRecompute(cur, entered[0], "進入近期，開始預填", now));
+  const from = [...entered, ...cleaned].sort()[0];
+  if (from) p = mergePatch(p, opRecompute(cur, from, entered.length ? "進入近期，開始預填" : "移除停用人員", now));
   else for (const m of p.months) p.ests.push(buildEst(cur, cur.months[m.ym], now));
   return p;
 }

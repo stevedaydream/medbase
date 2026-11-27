@@ -201,7 +201,28 @@ describe("自動維持開放範圍（ADR-020）", () => {
     s.people = s.people.map(p => p.id === "d" ? { ...p, active: false } : p);
     s = applyToState(s, opEnsureMonths(s, TODAY, "x", NOW));
     expect(s.months["202704"].roster.map(r => r.personId)).toEqual(["a", "b", "c"]);
-    expect(s.months["202612"].roster.map(r => r.personId)).toEqual(["a", "b", "c", "d"]);
+    // 已預填但仍開放預班的近期月份也移出停用的人
+    expect(s.months["202612"].roster.map(r => r.personId)).toEqual(["a", "b", "c"]);
+  });
+
+  it("停用的人：開放中的月份移出、新月份不帶入；已開始排班的月份保留；本月非在職（支援）照舊沿用", () => {
+    let s = base();
+    s = applyToState(s, opEnsureMonths(s, TODAY, "x", NOW));
+    // b 本月「在職9A」取消（外派支援），d 在人員主檔停用（離職／留職停薪）
+    const m = s.months["202612"];
+    s.months["202612"] = { ...m, roster: m.roster.map(r => r.personId === "b" ? { ...r, flags: { ...r.flags, active: false } } : r) };
+    s.months["202611"] = { ...s.months["202611"], status: "scheduling" };
+    s.people = s.people.map(p => p.id === "d" ? { ...p, active: false } : p);
+    // 刪掉最後一個月，讓它重新由上個月建立
+    delete s.months["202704"];
+    const p = opEnsureMonths(s, TODAY, "x", NOW);
+    s = applyToState(s, p);
+    expect(s.months["202611"].roster.map(r => r.personId)).toContain("d");
+    expect(s.months["202612"].roster.map(r => r.personId)).not.toContain("d");
+    expect(s.months["202704"].roster.map(r => r.personId)).not.toContain("d");
+    expect(s.months["202612"].roster.find(r => r.personId === "b")?.flags.active).toBe(false);
+    expect(p.logs.some(l => l.scope === "202612" && l.action === "移除停用人員")).toBe(true);
+    expect(isEmptyPatch(opEnsureMonths(s, TODAY, "x", NOW))).toBe(true);
   });
 
   it("月份進入近期時第一次預填：覆蓋員工預約並通知", () => {

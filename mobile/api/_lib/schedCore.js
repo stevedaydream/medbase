@@ -529,10 +529,10 @@ function cellFnOf(m, pb) {
   };
   return (id, d) => m.schedule[id]?.[d - 1] ?? "";
 }
-function newMonthFrom(prev, ym) {
+function newMonthFrom(prev, ym, inactive) {
   const m = emptyMonth(ym);
   if (prev) {
-    m.roster = carryRoster(prev.roster);
+    m.roster = carryRoster(prev.roster).filter((r) => !inactive?.has(r.personId));
     m.staffing.base = clone(prev.staffing.base);
   }
   return m;
@@ -656,8 +656,9 @@ function recomputeFrom(s, fromYm, now, reason) {
   const warnings = [];
   const notices = [];
   const allYms = [.../* @__PURE__ */ new Set([...Object.keys(months), ...Object.keys(prebooks)])].sort();
+  const inactive = new Set(s.people.filter((p) => !p.active).map((p) => p.id));
   for (const ym of allYms) {
-    if (!months[ym]) months[ym] = newMonthFrom(months[prevYm(ym)] ?? findPrev(months, ym), ym);
+    if (!months[ym]) months[ym] = newMonthFrom(months[prevYm(ym)] ?? findPrev(months, ym), ym, inactive);
     prebooks[ym] ??= { ym, cells: {} };
   }
   const yms = Object.keys(months).sort();

@@ -74,10 +74,11 @@ export function cellFnOf(m: MonthDoc, pb: PrebookDoc | undefined) {
 }
 
 /** 開新月份：沿用上月的人員設定與人力表（不含日期區段與單日微調） */
-export function newMonthFrom(prev: MonthDoc | undefined, ym: string): MonthDoc {
+export function newMonthFrom(prev: MonthDoc | undefined, ym: string, inactive?: ReadonlySet<string>): MonthDoc {
   const m = emptyMonth(ym);
   if (prev) {
-    m.roster = carryRoster(prev.roster);
+    // 人員主檔已停用（離職／留職停薪）的人不帶進新月份；本月「在職9A」取消（外派支援）的人照舊沿用
+    m.roster = carryRoster(prev.roster).filter(r => !inactive?.has(r.personId));
     m.staffing.base = clone(prev.staffing.base);
   }
   return m;
@@ -217,8 +218,9 @@ export function recomputeFrom(s: SchedSnapshot, fromYm: string, now: string, rea
 
   // 有預班但沒有月份文件的月份（例如匯入的後續月份）：補建
   const allYms = [...new Set([...Object.keys(months), ...Object.keys(prebooks)])].sort();
+  const inactive = new Set(s.people.filter(p => !p.active).map(p => p.id));
   for (const ym of allYms) {
-    if (!months[ym]) months[ym] = newMonthFrom(months[prevYm(ym)] ?? findPrev(months, ym), ym);
+    if (!months[ym]) months[ym] = newMonthFrom(months[prevYm(ym)] ?? findPrev(months, ym), ym, inactive);
     prebooks[ym] ??= { ym, cells: {} };
   }
   const yms = Object.keys(months).sort();
