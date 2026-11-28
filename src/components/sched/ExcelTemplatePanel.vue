@@ -38,7 +38,7 @@ const mb = (n: number) => `${(n / 1048576).toFixed(1)} MB`;
         <button class="ml-auto text-muted hover:text-fg" @click="emit('close')">✕</button>
       </div>
       <p class="text-fg-secondary leading-relaxed">
-        在 Excel 按「存範本到雲端」存的完整副本。換電腦時下載一份，打開後啟用巨集，按「0 雲端更新」就能接著排班。
+        在 Excel 按「存範本到雲端」存的完整副本。換電腦時下載一份，打開後啟用巨集，按「0 雲端同步」就能接著排班。
         GAS 有開啟金鑰的話，要在 Excel 的「雲端設定」貼上這台電腦的金鑰。
       </p>
       <div v-if="loading" class="text-muted">讀取中…</div>
