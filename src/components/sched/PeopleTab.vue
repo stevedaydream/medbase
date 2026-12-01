@@ -1,5 +1,7 @@
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { computed, onMounted, ref } from "vue";
+import { getDb } from "@/db";
+import { hisStatus, suggestHis, type DirEntry } from "@/utils/sched/hisLink";
 import { useRowDrag, moveById } from "@/composables/useRowDrag";
 import {
   useSchedStore, saveGlobal, appendLog, actorName, recompute, schedGroups, groupName,
@@ -98,6 +100,51 @@ async function removePerson(p: Person) {
   persist(`${used ? "停用" : "刪除"} ${p.name}`, true);
 }
 
+// ── HIS 帳號以通訊錄為準（登入用通訊錄的帳號密碼；這裡只對應排班身分）──────────
+const dir = ref<DirEntry[]>([]);
+async function loadDir() {
+  try {
+    const db = await getDb();
+    // 只取「有沒有密碼」，密碼本身不進畫面
+    const rows = await db.select<{ name: string; his_account: string; has_pw: number }[]>(
+      `SELECT name, TRIM(his_account) AS his_account,
+              CASE WHEN his_password IS NOT NULL AND his_password != '' THEN 1 ELSE 0 END AS has_pw
+       FROM physicians WHERE his_account IS NOT NULL AND TRIM(his_account) != '' ORDER BY name`,
+    );
+    dir.value = rows.map(r => ({ name: r.name, his: r.his_account, hasPw: !!r.has_pw }));
+  } catch { dir.value = []; }
+}
+onMounted(loadDir);
+
+const statusOf = (p: Person) => hisStatus(p.his, dir.value);
+const HIS_TIP: Record<string, string> = {
+  empty: "未填 HIS 帳號：無法登入",
+  missing: "通訊錄沒有這個 HIS 帳號：無法登入，請先在通訊錄新增此人的帳號密碼",
+  noPassword: "通訊錄有此帳號但沒有密碼：無法登入",
+};
+function hisTitle(p: Person) {
+  const s = statusOf(p);
+  return s.kind === "ok" ? `通訊錄：${s.dirName}` : HIS_TIP[s.kind];
+}
+/** 在職、有群組但無法登入的人 */
+const cannotLogin = computed(() => store.people.filter(p => p.active && personGroup(p) && statusOf(p).kind !== "ok"));
+
+function onHisChange(p: Person) {
+  p.his = p.his.trim();
+  const s = statusOf(p);
+  persist(`${p.name} HIS 帳號：${p.his || "未填"}`);
+  if (s.kind === "ok" && s.dirName.replace(/\s+/g, "") !== p.name.replace(/\s+/g, "")) emit("toast", `注意：這個帳號在通訊錄是「${s.dirName}」`);
+  else if (s.kind !== "ok" && s.kind !== "empty") emit("toast", HIS_TIP[s.kind]);
+}
+
+async function fillHis() {
+  await loadDir();
+  const { fills, unmatched } = suggestHis(store.people.filter(p => p.active), dir.value);
+  for (const f of fills) { const p = store.people.find(x => x.id === f.id); if (p) p.his = f.his; }
+  if (fills.length) persist(`依通訊錄補 HIS：${fills.map(f => store.people.find(x => x.id === f.id)?.name).join("、")}`);
+  emit("toast", `已補 ${fills.length} 位${unmatched.length ? `；通訊錄找不到唯一同名者：${unmatched.join("、")}` : ""}`);
+}
+
 // ── 群組管理（super）──────────────────────────────────────────
 const showGroups = ref(false);
 const newGid = ref(""), newGname = ref("");
@@ -126,12 +173,16 @@ const onRemoveGroup = (id: string) => groupOp(() => removeGroup(id), `刪除群�
       <input v-model="filter" placeholder="篩選姓名／單位"
         class="ml-auto text-xs px-2 py-1 bg-elevated border border-hairline rounded text-fg outline-none focus:border-accent/40 w-40" />
       <template v-if="canEdit">
+        <button class="text-xs px-3 py-1 border border-hairline rounded hover:bg-elevated" title="HIS 帳號空白的人，依姓名從通訊錄帶入" @click="fillHis">依通訊錄補 HIS</button>
         <button class="text-xs px-3 py-1 border border-hairline rounded hover:bg-elevated" @click="showGroups = !showGroups">群組管理</button>
         <button class="text-xs px-3 py-1 bg-accent hover:bg-accent-hover text-white rounded" @click="addPerson">＋ 新增</button>
       </template>
     </div>
     <div v-if="canEdit && ungrouped.length" class="px-4 py-1.5 text-xs bg-warning/10 text-warning border-b border-warning/40">
       {{ ungrouped.length }} 位在職人員尚未分組（{{ ungrouped.map(p => p.name).join("、") }}）：手機看不到任何班表，也不能加入月份名單。請確認後設定群組；只參加 8-4／春節輪值的人可維持未分組。
+    </div>
+    <div v-if="canEdit && cannotLogin.length" class="px-4 py-1.5 text-xs bg-warning/10 text-warning border-b border-warning/40">
+      {{ cannotLogin.length }} 位無法登入桌機排班與手機（{{ cannotLogin.map(p => p.name).join("、") }}）：登入用通訊錄的 HIS 帳號密碼，請先在通訊錄新增帳號密碼，再按「依通訊錄補 HIS」或從 HIS 欄位挑選。
     </div>
     <div v-if="canEdit && showGroups" class="px-4 py-2 border-b border-hairline text-xs space-y-1.5">
       <div class="text-muted">各群組獨立排班、班表互相隔離；人員、國定假日、8-4、春節全院共用。</div>
@@ -193,7 +244,8 @@ const onRemoveGroup = (id: string) => groupOp(() => removeGroup(id), `刪除群�
             </td>
             <td class="px-2"><input v-model="p.ext" class="sched-input w-16" @change="persist(`${p.name} 分機：${p.ext}`)" /></td>
             <td class="px-2">
-              <input v-model="p.his" class="sched-input w-24" :class="{ warn: !p.his }" @change="persist(`${p.name} HIS 帳號已修改`)" />
+              <input v-model="p.his" list="sched-his-dir" placeholder="從通訊錄挑選" class="sched-input w-24"
+                :class="{ warn: p.active && statusOf(p).kind !== 'ok' }" :title="hisTitle(p)" @change="onHisChange(p)" />
             </td>
             <td class="px-2">
               <select v-model="p.role" class="sched-input" @change="persist(`${p.name} 角色：${p.role}`)">
@@ -211,6 +263,9 @@ const onRemoveGroup = (id: string) => groupOp(() => removeGroup(id), `刪除群�
         </tbody>
       </table>
       </fieldset>
+      <datalist id="sched-his-dir">
+        <option v-for="d in dir" :key="d.his" :value="d.his">{{ d.name }}{{ d.hasPw ? "" : "（無密碼）" }}</option>
+      </datalist>
       <div v-if="!store.people.length" class="p-6 text-center text-sm text-muted">尚無人員，可從「匯入」頁匯入醫院 Excel</div>
     </div>
   </div>
