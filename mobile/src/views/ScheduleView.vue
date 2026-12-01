@@ -180,7 +180,11 @@ const myAutoOff = computed(() => Array.from({ length: pDays.value }, (_, i) => i
 /** 遠期月份（ADR-020）只能登記休假類與限制註記 */
 const far = computed(() => est.value?.prefilled === false)
 const bookCodes = computed(() => [...shifts.value.filter(s => far.value ? s.takesOff : !s.reducesOff).map(s => s.code), ...CONSTRAINT_MARKS])
-const inRoster = computed(() => !!sched.me && !!est.value && sched.me.id in (est.value.quotas ?? {}))
+// 名單判斷用 members（整月新人沒有配額但可以預班）；舊版 est 沒有 members 時退回看配額
+const inRoster = computed(() => !!sched.me && !!est.value
+  && (est.value.members ? est.value.members.includes(sched.me.id) : sched.me.id in (est.value.quotas ?? {})))
+/** 整月新人（獨立排班）：在名單上但沒有配額目標 */
+const noQuota = computed(() => inRoster.value && !(sched.me!.id in (est.value?.quotas ?? {})))
 
 const pickDay = ref(0)
 async function book(v: string | null) {
@@ -375,8 +379,9 @@ const fmtTime = (iso: string) => { const d = new Date(iso); return `${d.getMonth
 
         <div v-if="!inRoster" class="mx-4 mb-2 p-3 rounded-xl bg-surface border border-hairline text-sm text-fg-secondary">你不在這個月份的排班名單中，只能查看。</div>
         <div v-else-if="est" class="mx-4 mb-3 p-3 rounded-2xl bg-surface border border-hairline text-sm">
-          <div class="text-xs text-muted mb-1">我的預估配額（排班前可能變動）</div>
-          <div class="flex flex-wrap gap-x-4 gap-y-1">
+          <div v-if="noQuota" class="text-xs text-muted">新人獨立排班：本月沒有配額目標，休假與預班照常登記。</div>
+          <div v-else class="text-xs text-muted mb-1">我的預估配額（排班前可能變動）</div>
+          <div v-if="!noQuota" class="flex flex-wrap gap-x-4 gap-y-1">
             <span v-for="it in est.items" :key="it.id"><b>{{ it.name }}</b> {{ est.quotas[sched.me.id]?.[it.id] ?? 0 }}</span>
           </div>
           <div class="mt-1 text-xs text-muted">已登記休假 {{ myOffBooked }} 天<template v-if="myAutoOff">（含週日／國定假日自動補休 {{ myAutoOff }} 天）</template></div>

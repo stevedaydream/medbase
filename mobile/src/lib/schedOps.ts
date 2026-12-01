@@ -2,12 +2,12 @@ import { gas } from './api'
 import { sched, doc, writeLocalDoc, syncSchedDocs, isStaff } from './sched'
 import {
   opStartMonth, opPublish, opRevert, opCreateSwap, opDeleteSwap, opSettleDebt, opEditCells, lockDecision,
-  opAddPrefillSwap, opRemovePrefillSwap, opReopen, reopenLoss as sharedReopenLoss, opEnsureMonths, isEmptyPatch,
+  opAddPrefillSwap, opRemovePrefillSwap, opReopen, reopenLoss as sharedReopenLoss, opEnsureMonths, withStaleEsts, isEmptyPatch,
   type OpsState, type OpPatch, type CellEdit,
 } from '@shared/sched/ops'
 import {
   DEFAULT_SHIFTS, DEFAULT_QUOTA_ITEMS, DEFAULT_RULES, clone,
-  type MonthDoc, type PrebookDoc, type LockInfo, type NoticeItem, type LogDoc,
+  type MonthDoc, type PrebookDoc, type EstDoc, type LockInfo, type NoticeItem, type LogDoc,
 } from '@shared/sched/types'
 import { stripSharedRota } from '@shared/sched/groups'
 
@@ -171,7 +171,9 @@ export async function autoEnsureMonths(): Promise<void> {
   if (ensuring || !isStaff() || sched.offline || sched.error) return
   ensuring = true
   try {
-    const p = opEnsureMonths(snapshot(), new Date(), actor(), now())
+    const s = snapshot(), t = now()
+    const ests = Object.fromEntries(Object.keys(sched.docs).filter(k => k.startsWith('est:')).map(k => [k.slice(4), doc<EstDoc>(k)]))
+    const p = withStaleEsts(s, opEnsureMonths(s, new Date(), actor(), t), ests, t)
     if (isEmptyPatch(p)) return
     await applyPatch(p)
     await syncSchedDocs()

@@ -70,7 +70,22 @@ export function buildEst(s: OpsState, m: MonthDoc, now: string): EstDoc {
     ym: m.ym, status: m.status, offSlots: q.offSlots,
     quotas: m.status === "published" && m.frozenQuotas ? m.frozenQuotas : q.quotas,
     items: items.map(i => ({ id: i.id, name: i.name })), updatedAt: now, prefilled: m.prefilled !== false,
+    members: m.roster.filter(r => r.flags.active).map(r => r.personId),
   };
+}
+
+/** 開放預班月份中，est 還是舊格式（沒有 members）的重新產生，整月新人才能在手機預班 */
+export function staleEsts(s: OpsState, ests: Record<string, EstDoc | undefined>, now: string): EstDoc[] {
+  return Object.values(s.months)
+    .filter(m => m.status === "open" && !ests[m.ym]?.members)
+    .map(m => buildEst(s, m, now));
+}
+
+/** 在 patch 補上舊格式 est 的更新（patch 已含該月 est 者不重複） */
+export function withStaleEsts(s: OpsState, p: OpPatch, ests: Record<string, EstDoc | undefined>, now: string): OpPatch {
+  const done = new Set(p.ests.map(e => e.ym));
+  const more = staleEsts(applyToState(s, p), ests, now).filter(e => !done.has(e.ym));
+  return more.length ? { ...p, ests: [...p.ests, ...more] } : p;
 }
 
 /** 自 from 起往後重算（見 recomputeFrom）；只回傳有變動的文件 */

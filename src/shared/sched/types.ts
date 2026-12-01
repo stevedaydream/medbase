@@ -242,6 +242,8 @@ export interface EstDoc {
   items: { id: string; name: string }[];
   updatedAt: string;
   prefilled?: boolean;   // false＝遠期月份，只能登記休假類與限制註記
+  /** 本月名單上在職的人（含沒有配額的整月新人）；手機據此判斷能不能預班。舊文件沒有此欄 */
+  members?: string[];
 }
 
 /** 通知（預班被覆蓋、被代改、發布、發布後異動）；personId 為收件人，雲端 notices 文件 */

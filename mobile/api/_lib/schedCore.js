@@ -931,7 +931,8 @@ function buildEst(s, m, now) {
     quotas: m.status === "published" && m.frozenQuotas ? m.frozenQuotas : q.quotas,
     items: items.map((i) => ({ id: i.id, name: i.name })),
     updatedAt: now,
-    prefilled: m.prefilled !== false
+    prefilled: m.prefilled !== false,
+    members: m.roster.filter((r) => r.flags.active).map((r) => r.personId)
   };
 }
 function opRecompute(s, from, reason, now) {

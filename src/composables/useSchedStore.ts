@@ -12,7 +12,7 @@ import {
   type SnapshotDoc, snapKey,
 } from "@/shared/sched/types";
 import { emptyHolidays } from "@/shared/sched/calendar";
-import { opRecompute, opStartMonth, opEnsureMonths, opFirstMonth, isEmptyPatch, type OpsState, type OpPatch } from "@/shared/sched/ops";
+import { opRecompute, opStartMonth, opEnsureMonths, opFirstMonth, withStaleEsts, isEmptyPatch, type OpsState, type OpPatch } from "@/shared/sched/ops";
 import { parseMonthSheet, parse84 } from "@/utils/sched/excelImport";
 import { useSchedSession } from "@/composables/useSchedSession";
 import {
@@ -396,7 +396,9 @@ function laterYm(fromYm: string | null, open: string | null): string | null {
 /** 自動維持開放範圍（ADR-020）：建立缺少的月份、同步遠期名單、進入近期的月份預填；回傳是否有變動 */
 export async function ensureMonths(): Promise<boolean> {
   await ensureSchedLoaded();
-  const p = opEnsureMonths(snapshot(), new Date(), actorName(), new Date().toISOString());
+  const now = new Date().toISOString();
+  const s = snapshot();
+  const p = withStaleEsts(s, opEnsureMonths(s, new Date(), actorName(), now), state.ests, now);
   if (isEmptyPatch(p)) return false;
   await applyPatch(p);
   return true;

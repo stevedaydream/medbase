@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import {
   opRecompute, opStartMonth, opPublish, opRevert, opCreateSwap, opDeleteSwap, lockDecision, cellChangeNotices, opEditCells,
   applyToState, opAddPrefillSwap, opRemovePrefillSwap, prefillSwapCells, opEnsureMonths, opReopen, reopenLoss, monthWindow, isEmptyPatch, type OpsState,
+  buildEst, staleEsts, withStaleEsts,
 } from "./ops";
 import { newMonthFrom } from "./engine/prefill";
 import { DEFAULT_SHIFTS, DEFAULT_QUOTA_ITEMS, DEFAULT_RULES, emptyFlags, emptyMonth, type Person } from "./types";
@@ -35,6 +36,28 @@ describe("ops", () => {
     expect(p.ests.map(e => [e.ym, e.status])).toEqual([["202611", "open"]]);
     expect(p.ests[0].offSlots.length).toBe(30);
     expect(p.logs[0]).toMatchObject({ scope: "202611", action: "重新計算預填", actor: "system" });
+  });
+
+  it("est 的 members 含整月新人（沒有配額也能在手機預班），不含本月非在職者", () => {
+    const s = base();
+    const m = s.months["202611"];
+    s.months["202611"] = { ...m, roster: m.roster.map(r =>
+      r.personId === "e" ? { ...r, flags: { ...r.flags, noStaff: true } }
+      : r.personId === "d" ? { ...r, flags: { ...r.flags, active: false } } : r) };
+    const e = buildEst(s, s.months["202611"], NOW);
+    expect(e.members).toEqual(["a", "b", "c", "e"]);
+    expect("e" in e.quotas).toBe(false);
+  });
+
+  it("舊格式 est（沒有 members）的開放月份會補算；已是新格式的不動", () => {
+    let s = base();
+    s = applyToState(s, opRecompute(s, "202611", "x", NOW));
+    const fresh = buildEst(s, s.months["202611"], NOW);
+    const { members: _drop, ...old } = fresh;
+    expect(staleEsts(s, { "202611": old }, NOW).map(e => e.ym)).toEqual(["202611"]);
+    expect(staleEsts(s, { "202611": fresh }, NOW)).toEqual([]);
+    const p = withStaleEsts(s, { ...opEnsureMonths(s, new Date(2026, 9, 1), "x", NOW), ests: [] }, { "202611": old }, NOW);
+    expect(p.ests.some(e => e.ym === "202611" && e.members?.length === 5)).toBe(true);
   });
 
   it("開始排班 → 發布（通知全體、定案）→ 期限內退回", () => {
