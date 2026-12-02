@@ -1,0 +1,9 @@
+{
+  "name": "duty-doc-reader",
+  "version": "0.1.0",
+  "description": "Vendored copy of a pure-JS reader/writer for Word 97-2003 .doc files (0BSD). Upstream repository no longer available.",
+  "license": "0BSD",
+  "main": "src/docToText.js",
+  "browser": "src/docToText.js",
+  "files": ["src/docToText.js", "src/textToDoc.js", "LICENSE"]
+}

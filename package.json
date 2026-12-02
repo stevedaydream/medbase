@@ -35,7 +35,7 @@
     "@tesseract.js-data/eng": "^1.0.0",
     "@vueuse/core": "^14.2.1",
     "docxtemplater": "^3.68.7",
-    "duty-doc-reader": "https://codeload.github.com/Alpaq92/JSDoc/tar.gz/821695a884e0c0bb8592a635d9524bb3e116cd67",
+    "duty-doc-reader": "file:vendor/duty-doc-reader",
     "fflate": "^0.8.3",
     "katex": "^0.18.10",
     "markdown-it": "^15.0.2",
