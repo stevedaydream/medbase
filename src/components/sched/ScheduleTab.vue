@@ -100,7 +100,11 @@ function onRestore(snap: SnapshotDoc) {
 
 // ── 開始排班 ─────────────────────────────────────────────────
 const confirmForce = ref(false);
-async function onStart(force = false) {
+/** 預班有同日重複值班（R14）時，開始排班前先確認 */
+const confirmDup = ref(false);
+async function onStart(force = false, dupOk = false) {
+  if (!dupOk && dupIssues.value.length) { confirmDup.value = true; return; }
+  confirmDup.value = false;
   busy.value = true;
   try {
     await beginScheduling(ym.value, force);
@@ -108,7 +112,7 @@ async function onStart(force = false) {
     emit("toast", "已開始排班：預班凍結並帶入排班層");
   } catch (e) {
     if (e instanceof LockedError) lockConflict.value = e.holder.name;
-    else if ((e as Error).message === "上個月尚未發布") confirmForce.value = true;
+    else if ((e as Error).message === "上個月尚未發布") { confirmForce.value = true; startDupOk.value = dupOk; }
     else emit("toast", (e as Error).message);
   } finally {
     busy.value = false;
@@ -117,6 +121,9 @@ async function onStart(force = false) {
 
 // ── 發布／退回 ───────────────────────────────────────────────
 const issues = ref<Issue[]>([]);
+/** 同日值班重複：發布前一定要處理 */
+const dupIssues = computed(() => issues.value.filter(i => i.rule === "R14"));
+const startDupOk = ref(false);
 const showPublish = ref(false);
 const issueSummary = computed(() => {
   const c = new Map<RuleCode, number>();
@@ -290,8 +297,16 @@ const lockTime = computed(() => lock.value ? new Date(lock.value.at).toLocaleStr
     </div>
     <div v-if="confirmForce" class="flex items-center gap-2 px-3 py-2 bg-warning/10 border-b border-warning/40 text-xs">
       <span class="text-warning">{{ prevYm(ym) }} 尚未發布，配額餘數的交接依據（X）還沒定案。</span>
-      <button class="px-2 py-1 border border-warning/60 rounded text-warning" @click="onStart(true)">強制以目前 X 暫時交接</button>
+      <button class="px-2 py-1 border border-warning/60 rounded text-warning" @click="onStart(true, startDupOk)">強制以目前 X 暫時交接</button>
       <button class="px-2 py-1 text-muted" @click="confirmForce = false">取消</button>
+    </div>
+    <div v-if="confirmDup" class="px-3 py-2 bg-danger/10 border-b border-danger/40 text-xs space-y-1">
+      <div class="text-danger font-semibold">預班有 {{ dupIssues.length }} 天值班重複（同一天 D 或 N 比需要的人多），開始排班會一起帶進排班表：</div>
+      <div v-for="i in dupIssues" :key="i.day ?? 0" class="text-fg-secondary">・{{ i.message }}</div>
+      <div class="flex items-center gap-2 pt-1">
+        <button class="px-2 py-1 border border-danger/60 rounded text-danger disabled:opacity-40" :disabled="busy" @click="onStart(false, true)">仍要開始排班（之後在排班表處理）</button>
+        <button class="px-2 py-1 text-muted" @click="confirmDup = false">先回去處理</button>
+      </div>
     </div>
     <div v-if="reopenAsk !== null" class="flex items-center gap-2 px-3 py-2 bg-warning/10 border-b border-warning/40 text-xs">
       <span class="text-warning">退回開放預班會捨棄排班層{{ reopenAsk ? ` ${reopenAsk} 格修改` : "" }}與換班紀錄，預班重新開放並通知全體。</span>
@@ -322,6 +337,10 @@ const lockTime = computed(() => lock.value ? new Date(lock.value.at).toLocaleStr
       <div class="bg-surface border border-hairline rounded-xl shadow-2xl p-5 w-[28rem] space-y-3">
         <h3 class="text-sm font-semibold text-fg">發布 {{ ym }}</h3>
         <p class="text-fg-secondary">發布後配額與 X 定案、交給下個月交接，手機即可查看；{{ store.rules.revertHours }} 小時內可退回，之後只能加註記修改。</p>
+        <div v-if="dupIssues.length" class="border border-danger/50 rounded p-2 bg-danger/5">
+          <div class="text-danger font-semibold mb-1">有 {{ dupIssues.length }} 天值班重複，請先處理才能發布：</div>
+          <div v-for="i in dupIssues" :key="i.day ?? 0" class="text-fg-secondary">・{{ i.message }}</div>
+        </div>
         <div v-if="issues.length" class="border border-warning/50 rounded p-2 bg-warning/5">
           <div class="text-warning font-semibold mb-1">仍有 {{ issues.length }} 項檢核警告：</div>
           <div v-for="s in issueSummary" :key="s" class="text-fg-secondary">・{{ s }}</div>
@@ -329,8 +348,8 @@ const lockTime = computed(() => lock.value ? new Date(lock.value.at).toLocaleStr
         <div v-else class="text-success">沒有檢核警告 ✓</div>
         <div class="flex justify-end gap-2">
           <button class="px-3 py-1.5 text-muted" @click="showPublish = false">取消</button>
-          <button class="px-3 py-1.5 bg-success hover:bg-success-hover text-white rounded disabled:opacity-40" :disabled="busy" @click="doPublish">
-            {{ issues.length ? "確認仍要發布" : "發布" }}
+          <button class="px-3 py-1.5 bg-success hover:bg-success-hover text-white rounded disabled:opacity-40" :disabled="busy || dupIssues.length > 0" @click="doPublish">
+            {{ dupIssues.length ? "先處理值班重複" : issues.length ? "確認仍要發布" : "發布" }}
           </button>
         </div>
       </div>

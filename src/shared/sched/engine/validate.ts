@@ -6,7 +6,7 @@ import { BLANK_BY_DAYTYPE, cellKey, isNewOn } from "../types";
 import { daysIn, dayTypeOf, dowOf, dateStr, inCny } from "../calendar";
 import { needOf } from "./staffing";
 
-export type RuleCode = "R1" | "R2" | "R3" | "R4" | "R5" | "R6" | "R7" | "R8" | "R9" | "R10" | "R11" | "R12" | "R13";
+export type RuleCode = "R1" | "R2" | "R3" | "R4" | "R5" | "R6" | "R7" | "R8" | "R9" | "R10" | "R11" | "R12" | "R13" | "R14";
 export const RULE_LABELS: Record<RuleCode, string> = {
   R1: "連續上班超過上限",
   R2: "連續值班超過上限",
@@ -21,6 +21,7 @@ export const RULE_LABELS: Record<RuleCode, string> = {
   R11: "N 隔天只能 N 或 OFF",
   R12: "覆蓋預班或預填",
   R13: "假別餘額不足",
+  R14: "同日值班重複",
 };
 
 export interface Issue {
@@ -188,11 +189,28 @@ export function validate(ctx: GridCtx): Issue[] {
     if (on("R8") && ds.off > ctx.offSlots[d - 1]) {
       out.push({ rule: "R8", personId: null, day: d, message: `${d2(d)} 休假 ${ds.off} 人，可休 ${ctx.offSlots[d - 1]} 人` });
     }
+    // 同一天 D／N 人數超過需求（例如預班與系統預填各有一人）：開放預班起就檢查
+    const need = needOf(m, d, h);
+    const dup = on("R14") ? (["D", "N"] as const).filter(k => ds[k] > need[k]) : [];
+    if (dup.length) {
+      const who = (k: "D" | "N") => dutyNames(ctx, d, k).join("、");
+      out.push({ rule: "R14", personId: null, day: d, message: `${d2(d)} ${dup.map(k => `${k} ${ds[k]} 人（需 ${need[k]}）：${who(k)}`).join("；")}` });
+    }
     if (on("R7") && scheduling && !inCny(h, dateStr(m.ym, d))) {
-      const need = needOf(m, d, h);
-      const diff = (["D", "N", "S1"] as const).filter(k => ds[k] !== need[k]).map(k => `${k} ${ds[k]}／${need[k]}`);
+      // 已由 R14 報的「D／N 太多」不重複列
+      const diff = (["D", "N", "S1"] as const).filter(k => ds[k] !== need[k] && !(k !== "S1" && dup.includes(k)))
+        .map(k => `${k} ${ds[k]}／${need[k]}`);
       if (diff.length) out.push({ rule: "R7", personId: null, day: d, message: `${d2(d)} 人力不符：${diff.join("、")}` });
     }
   }
   return out;
+}
+
+/** 某天上 D 或 N 的人（與 dayStats 同樣的計算口徑） */
+export function dutyNames(ctx: GridCtx, day: number, cat: "D" | "N"): string[] {
+  const sm = shiftMap(ctx.shifts);
+  return ctx.month.roster
+    .filter(r => r.flags.active && !isNewOn(r, day))
+    .filter(r => { const s = sm.get(effectiveCode(ctx, r.personId, day)); return !!s?.staffing && s.category === cat; })
+    .map(r => ctx.name(r.personId));
 }

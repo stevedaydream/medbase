@@ -57,7 +57,7 @@ export interface EmpSwapPlan {
 }
 
 /** 員工換班時硬性阻擋的規則 */
-export const HARD_RULES: RuleCode[] = ["R1", "R2", "R7", "R8", "R11"];
+export const HARD_RULES: RuleCode[] = ["R1", "R2", "R7", "R8", "R11", "R14"];
 
 export const KIND_LABELS: Record<EmpSwapKind, string> = { same: "同日互換", cross: "跨日一換一", cover: "代班" };
 

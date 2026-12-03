@@ -152,12 +152,12 @@ export function weekendAssigns(inp: WeekendInput): WeekendOutput {
 }
 
 // ── 8-4（全外科）─────────────────────────────────────────────────────
-/** 每段連續休息日的最後一天（春節期間除外），再套用手動增刪 */
+/** 每段連續休息日的最後一天（春節期間除外，除非開啟「8-4 計入春節」），再套用手動增刪 */
 export function duty84Dates(from: string, to: string, h: HolidayDoc, doc: Duty84Doc): { date: string; kind: string }[] {
   const out: { date: string; kind: string }[] = [];
   const rest = (date: string) => isRestDay(ymOfDate(date), dayOfDate(date), h);
   for (let date = from; date <= to; date = addDays(date, 1)) {
-    if (!rest(date) || rest(addDays(date, 1)) || inCny(h, date)) continue;
+    if (!rest(date) || rest(addDays(date, 1)) || (!doc.includeCny && inCny(h, date))) continue;
     // 往前數這段休息日的長度
     let len = 1;
     while (rest(addDays(date, -len))) len++;
@@ -195,26 +195,46 @@ export function recompute84(doc: Duty84Doc, people: Person[], h: HolidayDoc, fro
 }
 
 // ── 春節（全外科）────────────────────────────────────────────────────
-/** 階梯：每天 D 往下一位，N＝前一天的 D；第一天 N＝去年最後一天的 D */
+/**
+ * 階梯：每天 D 往下一位（接續去年最後一天的 D）。
+ * N：去年有指定最後一天的 N 時，N 自成一條輪序，從那個人的下一位接（同一天不與 D 同人）；
+ *    沒有指定時沿用舊規則：N＝前一天的 D（第一天 N＝去年最後一天的 D）。
+ * 區間內指定為一般日的日子不排春節輪值，輪序跳過那天接著往下。
+ */
 export function recomputeCny(cny: CnyDoc, people: Person[], h: HolidayDoc): CnyDoc {
   const order = [...people].sort((a, b) => a.order - b.order);
   const ids = order.map(p => p.id);
   const ok = (id: string) => { const p = order.find(x => x.id === id)!; return p.active && !p.exemptCny; };
   const lastD: Record<string, string | null> = { ...cny.lastD };
+  const lastN: Record<string, string | null> = { ...(cny.lastN ?? {}) };
   const log: CnyDoc["log"] = [];
   for (const r of [...h.cny].sort((a, b) => a.from.localeCompare(b.from))) {
     const year = r.from.slice(0, 4);
-    let prevD = lastD[String(Number(year) - 1)] ?? null;
+    const py = String(Number(year) - 1);
+    let prevD = lastD[py] ?? null;
     let dPtr = prevD;
+    const ownN = !!lastN[py];
+    let nPtr = ownN ? lastN[py]! : null;
+    let endN: string | null = null;
     for (let date = r.from; date <= r.to; date = addDays(date, 1)) {
+      if (!inCny(h, date)) continue;
       const d = nextInOrder(ids, dPtr, ok);
-      log.push({ date, D: d, N: prevD });
+      let n: string | null;
+      if (ownN) {
+        n = nextInOrder(ids, nPtr, x => ok(x) && x !== d);
+        if (n) nPtr = n;
+      } else {
+        n = prevD;
+      }
+      log.push({ date, D: d, N: n });
       prevD = d;
+      endN = n;
       if (d) dPtr = d;
     }
     lastD[year] = prevD;
+    lastN[year] = endN;
   }
-  return { lastD, log };
+  return { lastD, lastN, log };
 }
 
 export function cnyAssigns(ym: string, cny: CnyDoc): Assign[] {

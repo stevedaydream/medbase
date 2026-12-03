@@ -161,3 +161,44 @@ describe("春節階梯", () => {
     expect(r.lastD["2027"]).toBe("p1");
   });
 });
+
+describe("春節：一般日、上次夜八、8-4 開關", () => {
+  const people = ["p1", "p2", "p3", "p4", "p5"].map((id, i) => P(id, i));
+  const cnyH = () => {
+    const h = emptyHolidays();
+    h.cny.push({ from: "2027-02-04", to: "2027-02-07" });
+    for (const d of ["2027-02-04", "2027-02-05", "2027-02-06", "2027-02-07"]) h.days[d] = "春節";
+    return h;
+  };
+
+  it("一般日不排春節輪值、輪序跳過那天接著往下，也不算國定假日", () => {
+    const h = cnyH();
+    h.cnyNormal = ["2027-02-04"];
+    const r = recomputeCny({ lastD: { "2026": "p2" }, log: [] }, people, h);
+    expect(r.log.map(e => e.date)).toEqual(["2027-02-05", "2027-02-06", "2027-02-07"]);
+    expect(r.log[0]).toEqual({ date: "2027-02-05", D: "p3", N: "p2" });
+    expect(holidayAssigns("202702", h, { "2027": { "2027-02-04": { D: "p1", N: "p2" } } })).toEqual([]);
+  });
+
+  it("指定上次夜八：N 自成一條輪序，從那個人的下一位接、不與當天 D 同人", () => {
+    const r = recomputeCny({ lastD: { "2026": "p2" }, lastN: { "2026": "p4" }, log: [] }, people, cnyH());
+    expect(r.log).toEqual([
+      { date: "2027-02-04", D: "p3", N: "p5" },
+      { date: "2027-02-05", D: "p4", N: "p1" },
+      { date: "2027-02-06", D: "p5", N: "p2" },
+      { date: "2027-02-07", D: "p1", N: "p3" },
+    ]);
+    expect(r.lastD["2027"]).toBe("p1");
+    expect(r.lastN!["2027"]).toBe("p3");
+    // N 輪到當天 D 的人時跳過
+    const r2 = recomputeCny({ lastD: { "2026": "p2" }, lastN: { "2026": "p2" }, log: [] }, people, cnyH());
+    expect(r2.log[0]).toEqual({ date: "2027-02-04", D: "p3", N: "p4" });
+  });
+
+  it("8-4 預設不排春節；開啟後春節連假最後一天算連假末日", () => {
+    const h = cnyH();
+    const doc = { log: [], removedDates: [], addedDates: [] };
+    expect(duty84Dates("2027-02-01", "2027-02-10", h, doc).map(x => x.date)).toEqual([]);
+    expect(duty84Dates("2027-02-01", "2027-02-10", h, { ...doc, includeCny: true })).toEqual([{ date: "2027-02-07", kind: "連假末日" }]);
+  });
+});

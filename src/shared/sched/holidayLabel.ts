@@ -1,5 +1,5 @@
 import type { HolidayDoc } from "./types";
-import { inCny } from "./calendar";
+import { inCny, isCnyNormal } from "./calendar";
 
 /** 國定假日簡寫（月曆格子放不下全名）；不在表內的取前 2 個字 */
 export const HOLIDAY_SHORT: Record<string, string> = {
@@ -31,6 +31,8 @@ export interface DayMark { label: string; red: boolean }
 
 export function dayMark(h: HolidayDoc, date: string): DayMark | null {
   const name = h.days[date];
+  // 春節指定為一般日：照常上班，顯示名稱但不標紅
+  if (name && isCnyNormal(h, date)) return { label: holidayShort(name), red: false };
   if (name) return { label: holidayShort(name), red: true };
   if (inCny(h, date)) return { label: "春節", red: true };
   if (h.workdays.includes(date)) return { label: "補班", red: false };

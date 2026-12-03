@@ -7,7 +7,7 @@ import * as XLSX from "xlsx";
 import type { MonthDoc, PrebookDoc, HolidayDoc, QuotaItem, Person, Duty84Doc, CnyDoc } from "@/shared/sched/types";
 import { cellKey } from "@/shared/sched/types";
 import { XL, dayCol } from "./excelMap";
-import { daysIn, dateStr, dowOf, ymParts, ymOfDate, WEEKDAY_LABEL } from "@/shared/sched/calendar";
+import { daysIn, dateStr, dowOf, ymParts, ymOfDate, WEEKDAY_LABEL, isHoliday } from "@/shared/sched/calendar";
 
 export interface ExportCtx {
   month: MonthDoc;
@@ -147,7 +147,7 @@ export function buildPositionalSheet(c: ExportCtx): XLSX.WorkSheet {
     put(st.S1b, t.weekday.S1); put(st.Nb, t.sunday.N); put(st.Db, t.sunday.D); put(st.halfStart, rg.from);
   }
   for (let d = 1; d <= nd; d++) {
-    if (dateStr(m.ym, d) in c.holidays.days) put(`${dayCol(d)}${XL.holidayRow}`, "國");
+    if (isHoliday(c.holidays, dateStr(m.ym, d))) put(`${dayCol(d)}${XL.holidayRow}`, "國");
   }
   ws["!ref"] = "A1:BW44";
   return ws;

@@ -182,6 +182,8 @@ export interface HolidayDoc {
   days: Record<string, string>;      // "YYYY-MM-DD" → 名稱
   workdays: string[];                // 補班日（視為平日）
   cny: { from: string; to: string }[]; // 春節輪值區間
+  /** 春節區間內醫院照常上班的日子（一般日）：不排春節輪值、不算國定假日。舊文件沒有此欄 */
+  cnyNormal?: string[];
 }
 
 /** 國定假日抽籤結果：年 → 日期 → D/N 人員 id */
@@ -199,9 +201,16 @@ export interface Duty84Doc {
   log: Duty84Entry[];
   removedDates: string[]; // 手動刪除的自動日期
   addedDates: string[];   // 手動新增的日期
+  /** 春節連假也排 8-4（連假最後一天）；預設不排。舊文件沒有此欄 */
+  includeCny?: boolean;
 }
 export interface CnyDoc {
-  lastD: Record<string, string | null>; // 春節年度 → 最後一天 D 的人（第一天 N 接續用）
+  lastD: Record<string, string | null>; // 春節年度 → 最後一天 D 的人（下一年 D 接續用）
+  /**
+   * 春節年度 → 最後一天 N 的人。上一年度有指定時，N 自成一條輪序（從這個人的下一位接）；
+   * 沒有時沿用舊規則（第一天 N＝去年最後一天的 D，之後 N＝前一天的 D）。舊文件沒有此欄
+   */
+  lastN?: Record<string, string | null>;
   log: { date: string; D: string | null; N: string | null }[];
 }
 

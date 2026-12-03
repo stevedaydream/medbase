@@ -111,3 +111,17 @@ describe("validate", () => {
     expect(rules(validate(c), "R11").length).toBe(0);
   });
 });
+
+describe("R14 同日值班重複", () => {
+  it("同一天兩個 N：開放預班也會報，並列出是誰", () => {
+    const c = ctxOf({ a: ["", "N"], b: ["", "N"], c: ["", "D"] });
+    c.month.status = "open";
+    const r = rules(validate(c), "R14");
+    expect(r).toHaveLength(1);
+    expect(r[0].day).toBe(2);
+    expect(r[0].message).toContain("N 2 人（需 1）：a、b");
+    // 排班中：R7 不重複報 N 太多
+    c.month.status = "scheduling";
+    expect(rules(validate(c), "R7").some(i => i.day === 2 && i.message.includes("N 2"))).toBe(false);
+  });
+});

@@ -30,8 +30,18 @@ export function dowOf(ym: string, day: number): number {
   return new Date(y, m - 1, day).getDay();
 }
 
+/** 春節區間內指定為「一般日」（醫院照常上班）：不算春節輪值、也不算國定假日 */
+export function isCnyNormal(h: HolidayDoc, date: string): boolean {
+  return !!h.cnyNormal?.includes(date);
+}
+
 export function isHoliday(h: HolidayDoc, date: string): boolean {
-  return date in h.days;
+  return date in h.days && !isCnyNormal(h, date);
+}
+
+/** 日期落在某個春節輪值區間內（不論是否指定為一般日） */
+export function inCnyRange(h: HolidayDoc, date: string): boolean {
+  return h.cny.some(r => date >= r.from && date <= r.to);
 }
 
 /** 國定假日優先；補班日視為平日 */
@@ -50,8 +60,9 @@ export function isRestDay(ym: string, day: number, h: HolidayDoc): boolean {
   return dayTypeOf(ym, day, h) !== "weekday";
 }
 
+/** 春節輪值日（區間內、且沒有指定為一般日） */
 export function inCny(h: HolidayDoc, date: string): boolean {
-  return h.cny.some(r => date >= r.from && date <= r.to);
+  return inCnyRange(h, date) && !isCnyNormal(h, date);
 }
 
 /** 月份間的日期逐日推進（跨月用） */

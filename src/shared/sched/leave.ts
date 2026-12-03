@@ -7,7 +7,7 @@
  * - 補換假：員工登記的加班時數
  */
 import { PAY_DAYS, type HolidayDoc, type LeaveKind, type ShiftDef, type MonthDoc, type PrebookDoc, type DutyPay, type PayDay } from "./types";
-import { daysIn, dateStr, dowOf, inCny, dayTypeOf } from "./calendar";
+import { daysIn, dateStr, dowOf, inCny, dayTypeOf, isHoliday } from "./calendar";
 import { cellFnOf } from "./engine/prefill";
 
 export interface AnnualStep { months: number; days: number }
@@ -182,7 +182,7 @@ export function requiredOffDays(ym: string, h: HolidayDoc): number {
   let n = 0;
   for (let d = 1; d <= daysIn(ym); d++) {
     const w = dowOf(ym, d);
-    if (w === 0 || w === 6 || dateStr(ym, d) in h.days) n++;
+    if (w === 0 || w === 6 || isHoliday(h, dateStr(ym, d))) n++;
   }
   return n;
 }

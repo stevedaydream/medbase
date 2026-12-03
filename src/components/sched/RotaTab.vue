@@ -4,7 +4,7 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import {
   useSchedStore, saveGlobal, recompute, sortedYms, personById, firstOpenYm, appendLog, actorName, groupPeople, createFirstMonth,
 } from "@/composables/useSchedStore";
-import { ymOfDate, WEEKDAY_LABEL, dowOfDate } from "@/shared/sched/calendar";
+import { ymOfDate, WEEKDAY_LABEL, dowOfDate, addDays } from "@/shared/sched/calendar";
 import type { Duty84Entry } from "@/shared/sched/types";
 import {
   planHolidayImport, applyHolidayImport, earliestDate, TW_CALENDAR_URL, HOSPITAL_LEAVE_URL, type HolidayImportPlan, type TwCalDay,
@@ -172,6 +172,7 @@ async function setDuty(date: string, code: "D" | "N", id: string) {
   await run(ymOfDate(date), `國定假日抽籤結果變更（${date}）`, false);
 }
 const inCnyDate = (d: string) => store.holidays.cny.some(r => d >= r.from && d <= r.to);
+const isNormalDay = (d: string) => !!store.holidays.cnyNormal?.includes(d);
 
 // ── 8-4 ─────────────────────────────────────────────────────
 const log84 = computed(() => [...store.duty84.log].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 40));
@@ -186,6 +187,12 @@ async function remove84Date(e: Duty84Entry) {
   store.duty84.addedDates = store.duty84.addedDates.filter(d => d !== e.date);
   await saveGlobal("duty84");
   await run(ymOfDate(e.date), `取消 8-4 日期 ${e.date}`);
+}
+async function setInclude84Cny(on: boolean) {
+  store.duty84.includeCny = on;
+  await saveGlobal("duty84");
+  const first = [...store.holidays.cny].sort((a, b) => a.from.localeCompare(b.from)).find(r => r.to >= new Date().toISOString().slice(0, 10));
+  await run(first ? ymOfDate(first.from) : null, on ? "8-4 計入春節" : "8-4 不計入春節");
 }
 const new84 = ref("");
 async function add84Date() {
@@ -202,12 +209,28 @@ const cnyYears = computed(() => {
   const ys = new Set(store.holidays.cny.map(r => String(Number(r.from.slice(0, 4)) - 1)));
   return [...ys].sort();
 });
-async function setLastD(y: string, id: string) {
-  store.cny.lastD[y] = id || null;
+async function setLast(kind: "D" | "N", y: string, id: string) {
+  if (kind === "D") store.cny.lastD[y] = id || null;
+  else (store.cny.lastN ??= {})[y] = id || null;
   await saveGlobal("cny");
   const next = store.holidays.cny.find(r => r.from.startsWith(String(Number(y) + 1)));
-  await run(next ? ymOfDate(next.from) : null, "春節輪序起點調整");
+  await run(next ? ymOfDate(next.from) : null, `春節輪序起點調整（上次${kind === "D" ? "白八" : "夜八"}）`);
 }
+/** 春節區間每一天（含指定為一般日的） */
+const cnyDays = computed(() => store.holidays.cny.flatMap(r => {
+  const out: string[] = [];
+  for (let d = r.from; d <= r.to; d = addDays(d, 1)) out.push(d);
+  return out;
+}));
+async function toggleNormal(d: string) {
+  const set = new Set(store.holidays.cnyNormal ?? []);
+  if (set.has(d)) set.delete(d); else set.add(d);
+  store.holidays.cnyNormal = [...set].sort();
+  await saveGlobal("holidays");
+  await run(ymOfDate(d), `春節 ${d} ${set.has(d) ? "改為一般日（照常上班）" : "改回春節輪值"}`);
+}
+/** 春節輪值表上這天的 D／N */
+const cnyLogOf = (d: string) => store.cny.log.find(e => e.date === d);
 </script>
 
 <template>
@@ -287,7 +310,7 @@ async function setLastD(y: string, id: string) {
             <td class="px-2 py-1 whitespace-nowrap">{{ d }}（{{ wd(d) }}）</td>
             <td class="px-2">{{ n }}</td>
             <template v-if="inCnyDate(d)">
-              <td colspan="2" class="px-2 text-muted">春節輪值</td>
+              <td colspan="2" class="px-2 text-muted">{{ isNormalDay(d) ? "一般日（照常上班）" : "春節輪值" }}</td>
             </template>
             <template v-else>
               <td class="px-2">
@@ -327,7 +350,9 @@ async function setLastD(y: string, id: string) {
     <!-- 春節 -->
     <section class="space-y-2">
       <h2 class="text-sm font-semibold text-fg">春節輪值（全外科）</h2>
-      <p class="text-muted">區間內病房合併：每天 D、N 各一人，D 依名單往下，N＝前一天的 D；第一天 N＝去年春節最後一天的 D。</p>
+      <p class="text-muted">區間內病房合併：每天 D、N 各一人，依名單往下輪。D 從去年最後一天白八的下一位接；
+        有指定去年最後一天的夜八時，N 從那個人的下一位接，否則 N＝前一天的 D（第一天 N＝去年最後一天的白八）。
+        醫院有上班的日子可改成「一般日」：不排春節輪值、不算國定假日，平日照常、週末照週末輪序。</p>
       <div class="flex items-center gap-2 flex-wrap">
         <span v-for="(r, i) in store.holidays.cny" :key="r.from" class="px-2 py-0.5 rounded bg-elevated border border-hairline">
           {{ r.from }} ～ {{ r.to }} <button v-if="isSuper" class="text-muted hover:text-danger ml-1" @click="removeCny(i)">×</button>
@@ -337,19 +362,35 @@ async function setLastD(y: string, id: string) {
           <button class="px-2 py-1 border border-hairline rounded hover:bg-elevated" :disabled="busy" @click="addCny">新增區間</button>
         </template>
       </div>
-      <div v-for="y in cnyYears" :key="y" class="flex items-center gap-2">
-        <span class="text-fg-secondary">{{ y }} 年春節最後一天的 D</span>
-        <select class="sched-input" :disabled="!isSuper" :value="store.cny.lastD[y] ?? ''" @change="setLastD(y, ($event.target as HTMLSelectElement).value)">
+      <div v-for="y in cnyYears" :key="y" class="flex items-center gap-2 flex-wrap">
+        <span class="text-fg-secondary">{{ y }} 年春節最後一天</span>
+        <span>白八（D）</span>
+        <select class="sched-input" :disabled="!isSuper" :value="store.cny.lastD[y] ?? ''" @change="setLast('D', y, ($event.target as HTMLSelectElement).value)">
           <option value="">—</option>
           <option v-for="p in people" :key="p.id" :value="p.id">{{ p.name }}（{{ p.unit || "外單位" }}）</option>
         </select>
+        <span class="ml-2">夜八（N）</span>
+        <select class="sched-input" :disabled="!isSuper" :value="store.cny.lastN?.[y] ?? ''" @change="setLast('N', y, ($event.target as HTMLSelectElement).value)">
+          <option value="">— 未指定（N＝前一天的 D）</option>
+          <option v-for="p in people" :key="p.id" :value="p.id">{{ p.name }}（{{ p.unit || "外單位" }}）</option>
+        </select>
       </div>
-      <table v-if="store.cny.log.length">
+      <table v-if="cnyDays.length">
         <tbody>
-          <tr v-for="e in store.cny.log" :key="e.date" class="border-t border-hairline">
-            <td class="px-2 py-1">{{ e.date }}（{{ wd(e.date) }}）</td>
-            <td class="px-2">D {{ name(e.D) }}</td>
-            <td class="px-2">N {{ name(e.N) }}</td>
+          <tr v-for="d in cnyDays" :key="d" class="border-t border-hairline" :class="{ 'opacity-60': isNormalDay(d) }">
+            <td class="px-2 py-1 whitespace-nowrap">{{ d }}（{{ wd(d) }}）</td>
+            <template v-if="isNormalDay(d)">
+              <td colspan="2" class="px-2 text-muted">一般日（照常上班）</td>
+            </template>
+            <template v-else>
+              <td class="px-2">D {{ name(cnyLogOf(d)?.D) }}</td>
+              <td class="px-2">N {{ name(cnyLogOf(d)?.N) }}</td>
+            </template>
+            <td class="px-2">
+              <label class="flex items-center gap-1" :class="isSuper ? 'cursor-pointer' : ''">
+                <input type="checkbox" :checked="isNormalDay(d)" :disabled="!isSuper || busy" @change="toggleNormal(d)" /> 一般日
+              </label>
+            </td>
           </tr>
         </tbody>
       </table>
@@ -359,6 +400,11 @@ async function setLastD(y: string, id: string) {
     <section class="space-y-2">
       <h2 class="text-sm font-semibold text-fg">8-4 輪值明細（全外科，最近 40 筆）</h2>
       <p class="text-muted">日期為每段連續休假的最後一天；人選依人員名單順序接續、跳過 8-4 免輪。手動改人選後會保留，之後的日期接著往下輪。</p>
+      <label class="flex items-center gap-1.5 w-fit" :class="isSuper ? 'cursor-pointer' : ''">
+        <input type="checkbox" :checked="!!store.duty84.includeCny" :disabled="!isSuper || busy"
+          @change="setInclude84Cny(($event.target as HTMLInputElement).checked)" />
+        春節也排 8-4（春節連假最後一天算連假末日，照名單輪下去）
+      </label>
       <div v-if="isSuper" class="flex items-center gap-2">
         <input v-model="new84" type="date" class="sched-input" />
         <button class="px-2 py-1 border border-hairline rounded hover:bg-elevated" :disabled="busy" @click="add84Date">新增日期</button>

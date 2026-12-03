@@ -109,8 +109,14 @@ function dowOf(ym, day) {
   const { y, m } = ymParts(ym);
   return new Date(y, m - 1, day).getDay();
 }
+function isCnyNormal(h, date) {
+  return !!h.cnyNormal?.includes(date);
+}
 function isHoliday(h, date) {
-  return date in h.days;
+  return date in h.days && !isCnyNormal(h, date);
+}
+function inCnyRange(h, date) {
+  return h.cny.some((r) => date >= r.from && date <= r.to);
 }
 function dayTypeOf(ym, day, h) {
   const ds = dateStr(ym, day);
@@ -125,7 +131,7 @@ function isRestDay(ym, day, h) {
   return dayTypeOf(ym, day, h) !== "weekday";
 }
 function inCny(h, date) {
-  return h.cny.some((r) => date >= r.from && date <= r.to);
+  return inCnyRange(h, date) && !isCnyNormal(h, date);
 }
 function addDays(date, n) {
   const [y, m, d] = date.split("-").map(Number);
@@ -269,7 +275,7 @@ function duty84Dates(from, to, h, doc) {
   const out = [];
   const rest = (date) => isRestDay(ymOfDate(date), dayOfDate(date), h);
   for (let date = from; date <= to; date = addDays(date, 1)) {
-    if (!rest(date) || rest(addDays(date, 1)) || inCny(h, date)) continue;
+    if (!rest(date) || rest(addDays(date, 1)) || !doc.includeCny && inCny(h, date)) continue;
     let len = 1;
     while (rest(addDays(date, -len))) len++;
     const plainWeekend = len === 2 && !isHoliday(h, date) && !isHoliday(h, addDays(date, -1));
@@ -314,20 +320,35 @@ function recomputeCny(cny, people, h) {
     return p.active && !p.exemptCny;
   };
   const lastD = { ...cny.lastD };
+  const lastN = { ...cny.lastN ?? {} };
   const log = [];
   for (const r of [...h.cny].sort((a, b) => a.from.localeCompare(b.from))) {
     const year = r.from.slice(0, 4);
-    let prevD = lastD[String(Number(year) - 1)] ?? null;
+    const py = String(Number(year) - 1);
+    let prevD = lastD[py] ?? null;
     let dPtr = prevD;
+    const ownN = !!lastN[py];
+    let nPtr = ownN ? lastN[py] : null;
+    let endN = null;
     for (let date = r.from; date <= r.to; date = addDays(date, 1)) {
+      if (!inCny(h, date)) continue;
       const d = nextInOrder(ids, dPtr, ok);
-      log.push({ date, D: d, N: prevD });
+      let n;
+      if (ownN) {
+        n = nextInOrder(ids, nPtr, (x) => ok(x) && x !== d);
+        if (n) nPtr = n;
+      } else {
+        n = prevD;
+      }
+      log.push({ date, D: d, N: n });
       prevD = d;
+      endN = n;
       if (d) dPtr = d;
     }
     lastD[year] = prevD;
+    lastN[year] = endN;
   }
-  return { lastD, log };
+  return { lastD, lastN, log };
 }
 function cnyAssigns(ym, cny) {
   const out = [];
@@ -754,7 +775,8 @@ const RULE_LABELS = {
   R10: "週日／國定假日空白",
   R11: "N 隔天只能 N 或 OFF",
   R12: "覆蓋預班或預填",
-  R13: "假別餘額不足"
+  R13: "假別餘額不足",
+  R14: "同日值班重複"
 };
 function shiftMap(shifts) {
   return new Map(shifts.map((s) => [s.code, s]));
@@ -882,13 +904,25 @@ function validate(ctx) {
     if (on("R8") && ds.off > ctx.offSlots[d - 1]) {
       out.push({ rule: "R8", personId: null, day: d, message: `${d2(d)} 休假 ${ds.off} 人，可休 ${ctx.offSlots[d - 1]} 人` });
     }
+    const need = needOf(m, d, h);
+    const dup = on("R14") ? ["D", "N"].filter((k) => ds[k] > need[k]) : [];
+    if (dup.length) {
+      const who = (k) => dutyNames(ctx, d, k).join("、");
+      out.push({ rule: "R14", personId: null, day: d, message: `${d2(d)} ${dup.map((k) => `${k} ${ds[k]} 人（需 ${need[k]}）：${who(k)}`).join("；")}` });
+    }
     if (on("R7") && scheduling && !inCny(h, dateStr(m.ym, d))) {
-      const need = needOf(m, d, h);
-      const diff = ["D", "N", "S1"].filter((k) => ds[k] !== need[k]).map((k) => `${k} ${ds[k]}／${need[k]}`);
+      const diff = ["D", "N", "S1"].filter((k) => ds[k] !== need[k] && !(k !== "S1" && dup.includes(k))).map((k) => `${k} ${ds[k]}／${need[k]}`);
       if (diff.length) out.push({ rule: "R7", personId: null, day: d, message: `${d2(d)} 人力不符：${diff.join("、")}` });
     }
   }
   return out;
+}
+function dutyNames(ctx, day, cat) {
+  const sm = shiftMap(ctx.shifts);
+  return ctx.month.roster.filter((r) => r.flags.active && !isNewOn(r, day)).filter((r) => {
+    const s = sm.get(effectiveCode(ctx, r.personId, day));
+    return !!s?.staffing && s.category === cat;
+  }).map((r) => ctx.name(r.personId));
 }
 const emptyPatch = () => ({ months: [], prebooks: [], notices: [], logs: [], ests: [], warnings: [] });
 function mergePatch(a, b) {
@@ -995,7 +1029,7 @@ function prefillSwapCells(s, ym, personId, day) {
   if (code === "N" && oc?.src === "sys" && !oc.auto && oc.v === "N") cells.push({ day: other, code: "N" });
   return cells.sort((a, b) => a.day - b.day);
 }
-const HARD_RULES = ["R1", "R2", "R7", "R8", "R11"];
+const HARD_RULES = ["R1", "R2", "R7", "R8", "R11", "R14"];
 const KIND_LABELS = { same: "同日互換", cross: "跨日一換一", cover: "代班" };
 const md = (ym, day) => `${ymParts(ym).m}/${day}`;
 const nameFn = (people) => (id) => people.find((p) => p.id === id)?.name ?? "—";
