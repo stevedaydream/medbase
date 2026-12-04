@@ -199,26 +199,31 @@ const doSwap = () => run(async () => {
 }, "已建立換班");
 
 // ── 預填換人 ─────────────────────────────────────────────────
-const pSwap = ref<{ from: string; cells: { day: number; code: string }[] } | null>(null);
+const pSwap = ref<{ from: string; day: number; all: { day: number; code: string }[] } | null>(null);
 const pSwapTo = ref("");
 const pSwapNote = ref("");
+/** 週末 N 連值預設兩天一起換；勾「只換這一天」時只換點選的那天 */
+const pSwapOnlyOne = ref(false);
+const pCells = computed(() => !pSwap.value ? [] : pSwapOnlyOne.value ? pSwap.value.all.filter(c => c.day === pSwap.value!.day) : pSwap.value.all);
 function openPrefillSwap(c: CellRef) {
   const cells = prefillSwapCells(snapshot(), ym.value, c.personId, c.day);
   if (!cells.length) return;
-  pSwap.value = { from: c.personId, cells };
-  pSwapTo.value = ""; pSwapNote.value = "";
+  pSwap.value = { from: c.personId, day: c.day, all: cells };
+  pSwapTo.value = ""; pSwapNote.value = ""; pSwapOnlyOne.value = false;
 }
-const pSwapCandidates = computed(() => pSwap.value && month.value
-  ? prefillSwapCandidates(month.value, pSwap.value.cells[0].code, pSwap.value.from, store.shifts, pSwap.value.cells.map(c => c.day)) : []);
+const pSwapCandidates = computed(() => pSwap.value && month.value && pCells.value.length
+  ? prefillSwapCandidates(month.value, pCells.value[0].code, pSwap.value.from, store.shifts, pCells.value.map(c => c.day)) : []);
 const cautionOf = (id: string) => {
-  const c = pSwap.value ? prefillSwapCautions(snapshot(), ym.value, id, pSwap.value.cells) : [];
+  const c = pSwap.value ? prefillSwapCautions(snapshot(), ym.value, id, pCells.value) : [];
   return c.length ? `⚠ ${c.join("、")}` : "";
 };
 const preVal = (id: string, d: number) => store.prebooks[ym.value]?.cells[`${id}|${d}`]?.v || "空白";
+// 改勾選後原本選的人可能不再是候選人
+watch(pSwapCandidates, list => { if (pSwapTo.value && !list.includes(pSwapTo.value)) pSwapTo.value = ""; });
 const doPrefillSwap = () => run(async () => {
   const p = pSwap.value;
-  if (!p || !pSwapTo.value) return;
-  await addPrefillSwap(ym.value, p.from, pSwapTo.value, p.cells, pSwapNote.value.trim());
+  if (!p || !pSwapTo.value || !pCells.value.length) return;
+  await addPrefillSwap(ym.value, p.from, pSwapTo.value, pCells.value, pSwapNote.value.trim());
   pSwap.value = null;
 }, "已換人，並通知雙方");
 
@@ -401,16 +406,23 @@ const lockTime = computed(() => lock.value ? new Date(lock.value.at).toLocaleStr
     <!-- 預填換人 -->
     <div v-if="pSwap" class="fixed inset-0 z-50 flex items-center justify-center bg-sunken/60 backdrop-blur-sm text-xs">
       <div class="bg-surface border border-hairline rounded-xl shadow-2xl p-5 w-[28rem] space-y-3">
-        <h3 class="text-sm font-semibold text-fg">系統預填換人：{{ pSwap.cells.map(c => `${Number(ym.slice(4))}/${c.day}`).join("、") }} {{ pSwap.cells[0].code }}</h3>
+        <h3 class="text-sm font-semibold text-fg">系統預填換人：{{ pCells.map(c => `${Number(ym.slice(4))}/${c.day}`).join("、") }} {{ pSwap.all[0].code }}</h3>
         <p class="text-fg-secondary">
           原本由 {{ personById(pSwap.from)?.name }} 上，改由下列人員代上。輪序照原本計算，下一次仍輪到原本的下一位；
           開始排班時記入換班紀錄，但不改變任何人的配額、也不產生欠班。
           ⚠ 標示的注意事項不會阻擋，只記入換人紀錄。
         </p>
+        <label v-if="pSwap.all.length > 1" class="flex items-start gap-2 p-2 rounded bg-sunken border border-hairline cursor-pointer">
+          <input type="checkbox" v-model="pSwapOnlyOne" class="mt-0.5" />
+          <span>
+            <span class="text-fg font-medium">只換 {{ Number(ym.slice(4)) }}/{{ pSwap.day }} 這一天</span>
+            <span class="block text-muted">週末 N 預設同一人連值兩天、一起換；勾選後另一天仍由 {{ personById(pSwap.from)?.name }} 上</span>
+          </span>
+        </label>
         <select v-model="pSwapTo" class="sched-input w-full">
           <option value="">選擇代班者…</option>
           <option v-for="id in pSwapCandidates" :key="id" :value="id">
-            {{ personById(id)?.name }}（{{ pSwap.cells.map(c => preVal(id, c.day)).join("／") }}）{{ cautionOf(id) }}
+            {{ personById(id)?.name }}（{{ pCells.map(c => preVal(id, c.day)).join("／") }}）{{ cautionOf(id) }}
           </option>
         </select>
         <input v-model="pSwapNote" placeholder="原因（選填，例如：長假）" class="sched-input w-full" />

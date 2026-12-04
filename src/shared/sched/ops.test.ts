@@ -175,6 +175,17 @@ describe("預填換人", () => {
     const back = applyToState(s, opRemovePrefillSwap(s, "202611", p.months[0].prefillSwaps![0].group, "x", NOW));
     expect(nOf(back, 7)).toBe(from);
   });
+  it("週末 N 只換其中一天：另一天仍由原本的人上，輪序不受影響", () => {
+    let s = base();
+    s = applyToState(s, opRecompute(s, "202611", "x", NOW));
+    const nOf = (st: OpsState, d: number) => Object.entries(st.prebooks["202611"].cells).find(([k, c]) => k.endsWith(`|${d}`) && c.v === "N" && c.src === "sys")?.[0].split("|")[0];
+    const from = nOf(s, 8)!;
+    const next = nOf(s, 14);
+    const to = ["a", "b", "c", "d", "e"].find(x => x !== from && !["7", "8"].some(d => { const c = s.prebooks["202611"].cells[`${x}|${d}`]; return c?.src === "sys" && !c.auto; }))!;
+    s = applyToState(s, opAddPrefillSwap(s, "202611", from, to, [{ day: 8, code: "N" }], "", "x", NOW));
+    expect([nOf(s, 7), nOf(s, 8)]).toEqual([from, to]);
+    expect(nOf(s, 14)).toBe(next);
+  });
   it("接手的人被旗標排除或當天已有預填：照樣換人，記下注意事項", () => {
     let s = base();
     s.months["202611"].roster.find(r => r.personId === "e")!.flags.noN = true;
