@@ -2,7 +2,8 @@
 import { ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import TabBar from './components/TabBar.vue'
-import { session, unlock, logout } from './lib/session'
+import { session, unlock, unlockVerified, logout } from './lib/session'
+import { bioEnabled, refreshBio, verifyBio } from './lib/biometric'
 import { loadCache, refresh, data } from './lib/data'
 import { refreshAccess, routeAllowed } from './lib/access'
 import { sched, syncSchedDocs } from './lib/sched'
@@ -52,6 +53,24 @@ async function doUnlock() {
   if (await unlock(pw.value)) { pw.value = ''; refresh() }
   else unlockError.value = '密碼錯誤'
 }
+
+// 生物辨識解鎖（設定頁開啟後）：上鎖時顯示按鈕；iOS 需要點擊才會跳 Face ID，所以不自動觸發
+watch(() => session.user?.his, his => refreshBio(his), { immediate: true })
+const bioBusy = ref(false)
+async function doBioUnlock() {
+  if (!session.user || bioBusy.value) return
+  unlockError.value = ''
+  bioBusy.value = true
+  try {
+    if (await verifyBio(session.user.his)) { unlockVerified(); pw.value = ''; refresh() }
+    else unlockError.value = '生物辨識未通過，請改用密碼'
+  } catch (e) {
+    // 使用者取消或逾時是 NotAllowedError：不當錯誤，留在鎖定畫面
+    if ((e as DOMException)?.name !== 'NotAllowedError') unlockError.value = '無法使用生物辨識，請改用密碼'
+  } finally {
+    bioBusy.value = false
+  }
+}
 </script>
 
 <template>
@@ -69,12 +88,17 @@ async function doUnlock() {
           <div class="text-3xl">🔒</div>
           <p class="mt-2 font-bold text-fg">{{ session.user.name }}</p>
           <p class="text-xs text-muted font-mono">HIS {{ session.user.his }}</p>
-          <p class="mt-2 text-sm text-fg-secondary">閒置超過 15 分鐘，請輸入 HIS 密碼解鎖</p>
+          <p class="mt-2 text-sm text-fg-secondary">閒置超過 15 分鐘，請{{ bioEnabled ? '用生物辨識或' : '' }}輸入 HIS 密碼解鎖</p>
         </div>
-        <input v-model="pw" type="password" autocomplete="current-password" autofocus
+        <button v-if="bioEnabled" type="button" @click="doBioUnlock" :disabled="bioBusy"
+          class="w-full h-12 rounded-xl bg-accent text-white font-bold disabled:opacity-40">
+          {{ bioBusy ? '驗證中…' : '用 Face ID／指紋解鎖' }}
+        </button>
+        <input v-model="pw" type="password" autocomplete="current-password" :autofocus="!bioEnabled" :placeholder="bioEnabled ? '或輸入 HIS 密碼' : ''"
           class="w-full h-12 px-4 rounded-xl bg-sunken border border-hairline text-base text-fg outline-none focus:border-accent/60" />
         <p v-if="unlockError" class="text-sm text-danger font-bold">{{ unlockError }}</p>
-        <button type="submit" :disabled="!pw" class="w-full h-12 rounded-xl bg-accent text-white font-bold disabled:opacity-40">解鎖</button>
+        <button type="submit" :disabled="!pw" class="w-full h-12 rounded-xl font-bold disabled:opacity-40"
+          :class="bioEnabled ? 'bg-sunken border border-hairline text-fg' : 'bg-accent text-white'">以密碼解鎖</button>
         <button type="button" @click="logout()" class="w-full text-sm text-muted">改用其他帳號登入</button>
       </form>
     </div>

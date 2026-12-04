@@ -11,8 +11,27 @@ import { themeMode, applyTheme, fmtTime, toast, type ThemeMode } from '../lib/ui
 import { geminiKey, saveGeminiKey, geminiModel, geminiModels, saveGeminiModel, loadGeminiModels } from '../lib/gemini'
 import { modelOptions } from '@shared/geminiModels'
 import { linkCodeApi } from '../lib/api'
+import { bioEnabled, bioAvailable, enableBio, disableBio, refreshBio } from '../lib/biometric'
 
 const version = __APP_VERSION__
+
+// ── 生物辨識解鎖 ─────────────────────────────────────────────────
+const bioSupported = ref(false)
+const bioBusy = ref(false)
+onMounted(async () => { refreshBio(session.user?.his); bioSupported.value = await bioAvailable() })
+async function toggleBio() {
+  if (!session.user || bioBusy.value) return
+  if (bioEnabled.value) { disableBio(); toast('已關閉生物辨識解鎖'); return }
+  bioBusy.value = true
+  try {
+    await enableBio(session.user.his, session.user.name)
+    toast('已開啟：閒置上鎖時可用生物辨識解鎖')
+  } catch (e) {
+    if ((e as DOMException)?.name !== 'NotAllowedError') toast(`無法開啟：${(e as Error).message}`)
+  } finally {
+    bioBusy.value = false
+  }
+}
 
 // ── LINE 通知（醫院群組助手 bot）──────────────────────────────────
 const linking = ref(false)
@@ -124,6 +143,22 @@ const THEMES: { key: ThemeMode; label: string }[] = [
             <button @click="logout()" class="flex-1 h-11 rounded-xl bg-danger text-white font-bold">確定登出</button>
           </div>
         </div>
+      </section>
+
+      <!-- 生物辨識解鎖 -->
+      <section class="p-4 rounded-2xl bg-surface border border-hairline space-y-2">
+        <div class="flex items-center justify-between gap-3">
+          <div>
+            <p class="font-bold text-fg">生物辨識解鎖</p>
+            <p class="text-xs text-muted leading-relaxed">閒置 15 分鐘上鎖後，可用 Face ID／指紋解鎖，不必再輸入密碼。只在這支手機上驗證，不會傳送你的指紋或臉部資料。</p>
+          </div>
+          <button @click="toggleBio" :disabled="bioBusy || (!bioSupported && !bioEnabled)"
+            class="shrink-0 h-9 px-4 rounded-xl text-sm font-bold disabled:opacity-40"
+            :class="bioEnabled ? 'bg-sunken border border-hairline text-fg' : 'bg-accent text-white'">
+            {{ bioBusy ? '設定中…' : bioEnabled ? '關閉' : '開啟' }}
+          </button>
+        </div>
+        <p v-if="!bioSupported && !bioEnabled" class="text-xs text-warning">這支手機或瀏覽器不支援（需要已設定 Face ID／指紋，iPhone 請從主畫面的 MedBase 開啟）</p>
       </section>
 
       <!-- LINE 通知（醫院群組助手 bot） -->

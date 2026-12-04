@@ -65,6 +65,12 @@ export async function unlock(password: string): Promise<boolean> {
   return true
 }
 
+/** 已用生物辨識驗過本人（biometric.ts）時解鎖 */
+export function unlockVerified() {
+  session.locked = false
+  touch()
+}
+
 export async function logout(notice = '') {
   for (const key of Object.keys(localStorage)) {
     if (key.startsWith('mb_') && !KEEP_ON_LOGOUT.includes(key)) localStorage.removeItem(key)
