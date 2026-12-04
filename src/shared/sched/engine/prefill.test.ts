@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { existsSync, readFileSync } from "fs";
 import * as XLSX from "xlsx";
-import { applyPrefill, applyAutoOff, recomputeFrom, startScheduling, newMonthFrom, monthAssigns, type SchedSnapshot } from "./prefill";
+import { applyPrefill, applyAutoOff, recomputeFrom, startScheduling, newMonthFrom, monthAssigns, hasUploadedSchedule, uploadedScheduleDiffs, type SchedSnapshot } from "./prefill";
 import { parseMonthSheet, parse84 } from "@/utils/sched/excelImport";
 import { buildImport } from "@/utils/sched/importApply";
 import { DEFAULT_SHIFTS, DEFAULT_QUOTA_ITEMS, cellKey, emptyFlags, type PrebookDoc } from "../types";
@@ -87,6 +87,27 @@ describe.skipIf(!hasXls)("由 202610 起點往後重算 202611", () => {
     const s3: SchedSnapshot = { ...s2, months: { ...s2.months, "202610": { ...s2.months["202610"], status: "scheduling" } } };
     expect(startScheduling(s3, "202611", "now").error).toBe("上個月尚未發布");
     expect(startScheduling(s3, "202611", "now", { force: true }).error).toBeUndefined();
+  });
+
+  it("開始排班沿用 Excel 上傳的排班；不沿用時照預班重建", () => {
+    const s = snap();
+    const r1 = recomputeFrom(s, "202611", "now", "測試");
+    const lin = id("林瑋嫻");
+    const m0 = r1.months["202611"];
+    expect(hasUploadedSchedule(m0)).toBe(false);
+    const row = Array.from({ length: 30 }, () => "");
+    row[0] = "D";   // Excel 把 11/1 改成 D（預填是 N）
+    const m1 = { ...m0, schedule: { [lin]: row }, origin: { [lin]: row.map(() => "" as const) } };
+    const s2: SchedSnapshot = { ...s, months: { ...r1.months, "202611": m1 }, prebooks: r1.prebooks };
+    expect(hasUploadedSchedule(m1)).toBe(true);
+    expect(uploadedScheduleDiffs(m1, r1.prebooks["202611"]).find(d => d.personId === lin && d.day === 1)).toMatchObject({ pre: "N", sched: "D" });
+
+    const kept = startScheduling(s2, "202611", "now", { keepSchedule: true }).month;
+    expect(kept.schedule[lin][0]).toBe("D");
+    const other = m1.roster.find(r => r.personId !== lin)!.personId;
+    expect(kept.schedule[other].length).toBe(30);   // 沒有 Excel 排班的人由預班帶入
+
+    expect(startScheduling(s2, "202611", "now").month.schedule[lin][0]).toBe("N");
   });
 });
 

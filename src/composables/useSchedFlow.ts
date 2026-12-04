@@ -56,9 +56,9 @@ export async function releaseLock(ym: string): Promise<void> {
 }
 
 // ── 開始排班 ─────────────────────────────────────────────────────────
-export async function beginScheduling(ym: string, force = false): Promise<void> {
+export async function beginScheduling(ym: string, force = false, keepSchedule = false): Promise<void> {
   await acquireLock(ym);
-  await startMonth(ym, force);
+  await startMonth(ym, force, keepSchedule);
   await createSnapshot(ym, "開始排班", "start");
   await syncSched();
 }

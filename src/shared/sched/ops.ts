@@ -121,8 +121,8 @@ export function noticeText(n: Notice): string {
 }
 
 /** 開始排班（上月未發布需 force） */
-export function opStartMonth(s: OpsState, ym: string, force: boolean, actor: string, now: string): OpPatch {
-  const r = startScheduling(s, ym, now, { force });
+export function opStartMonth(s: OpsState, ym: string, force: boolean, actor: string, now: string, keepSchedule = false): OpPatch {
+  const r = startScheduling(s, ym, now, { force, keepSchedule });
   if (r.error) throw new Error(r.error);
   const nm = nameFn(s.people);
   const q = computeQuotas({
@@ -132,7 +132,7 @@ export function opStartMonth(s: OpsState, ym: string, force: boolean, actor: str
   const summary = s.quotaItems.filter(i => i.enabled)
     .map(i => `${i.name} 總 ${q.totals[i.id]}（V ${nm(q.markers[i.id]?.v)}→X ${nm(q.markers[i.id]?.x)}）`).join("；");
   let p: OpPatch = { ...emptyPatch(), months: [r.month] };
-  p.logs.push({ scope: ym, action: "開始排班", detail: `${force ? "（上月未發布，強制以目前 X 交接）" : ""}預班凍結並帶入排班層；${summary}`, actor });
+  p.logs.push({ scope: ym, action: "開始排班", detail: `${force ? "（上月未發布，強制以目前 X 交接）" : ""}${keepSchedule ? "預班凍結，沿用 Excel 上傳的排班" : "預班凍結並帶入排班層"}；${summary}`, actor });
   const next = applyToState(s, p);
   p.ests.push(buildEst(next, r.month, now));
   if (s.months[nextYm(ym)]) p = mergePatch(p, opRecompute(next, nextYm(ym), `${ym} 開始排班`, now));

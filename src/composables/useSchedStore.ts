@@ -413,9 +413,9 @@ export async function createFirstMonth(): Promise<void> {
 }
 
 /** 開始排班：預班凍結、帶入排班層、交接 V 並算出配額（上月未發布需 force） */
-export async function startMonth(ym: string, force = false): Promise<void> {
+export async function startMonth(ym: string, force = false, keepSchedule = false): Promise<void> {
   await ensureSchedLoaded();
-  await applyPatch(opStartMonth(snapshot(), ym, force, actorName(), new Date().toISOString()));
+  await applyPatch(opStartMonth(snapshot(), ym, force, actorName(), new Date().toISOString(), keepSchedule));
 }
 
 /** 清除全部排班 v3 本機文件（重新匯入前使用；雲端資料不受影響） */

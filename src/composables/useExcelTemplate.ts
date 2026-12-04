@@ -1,6 +1,6 @@
 /**
  * Excel 排班範本：Excel 的「存範本到雲端」把整份活頁簿存到 GAS（Templates 工作表），
- * 這裡列出各版本，下載成一份可操作的 .xlsm 副本（換電腦時用）。
+ * 這裡列出各版本，下載成一份可操作的 .xlsm 副本（換電腦時用）；也可從 medbase 直接上傳一份 Excel 當備份。
  */
 import { save as saveDialog } from "@tauri-apps/plugin-dialog";
 import { writeFile } from "@tauri-apps/plugin-fs";
@@ -47,4 +47,26 @@ export async function downloadExcelTemplate(t: ExcelTemplate): Promise<string | 
   const r = await post<{ data: string }>({ action: "tplGet", id: t.id });
   await writeFile(path, base64Bytes(r.data));
   return path;
+}
+
+/** 上傳檔名對應的範本名稱：去掉副檔名與日期／備份字尾（9A值班表_20261127.xlsm → 9A值班表），同名保留最近 5 份 */
+export function templateNameOf(fileName: string): string {
+  const base = fileName.replace(/\.[^.]+$/, "").replace(/[_\s-]*(\d{8}|備份|副本|\(\d+\)).*$/, "").trim();
+  return (base || "Excel 備份").slice(0, 100);
+}
+
+export function bytesBase64(bytes: Uint8Array): string {
+  let bin = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(bin);
+}
+
+/** 從 medbase 上傳一份 Excel 到雲端範本（當備份）；回傳範本名稱 */
+export async function uploadExcelTemplate(file: File, by: string): Promise<string> {
+  if (!/\.xls[xm]$/i.test(file.name)) throw new Error("請選擇 .xlsm 或 .xlsx 檔");
+  if (file.size > 20 * 1048576) throw new Error("檔案超過 20 MB");
+  const name = templateNameOf(file.name);
+  const data = bytesBase64(new Uint8Array(await file.arrayBuffer()));
+  await post({ action: "tplPut", name, by: by.slice(0, 100), data });
+  return name;
 }

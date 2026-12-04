@@ -268,8 +268,30 @@ function findPrev(months: Record<string, MonthDoc>, ym: string): MonthDoc | unde
  * 開始排班：預班凍結，預班與預填帶入排班層（勿休／勿值不寫入），V 由上月交接，算出本月配額與 X。
  * 上月未發布時由呼叫端決定是否強制（force）。
  */
+/** 開放預班的月份已有排班層（Excel「上傳雲端」寫入的排班）：名單內任一格有值 */
+export function hasUploadedSchedule(m: MonthDoc | undefined): boolean {
+  if (!m || m.status !== "open") return false;
+  return m.roster.some(r => (m.schedule[r.personId] ?? []).some(v => !!v));
+}
+
+/** Excel 上傳的排班和預班層（含系統預填）不同的格子 */
+export function uploadedScheduleDiffs(m: MonthDoc, pb: PrebookDoc | undefined): { personId: string; day: number; pre: string; sched: string }[] {
+  if (!hasUploadedSchedule(m)) return [];
+  const out: { personId: string; day: number; pre: string; sched: string }[] = [];
+  const nd = daysIn(m.ym);
+  for (const r of m.roster) {
+    for (let d = 1; d <= nd; d++) {
+      const v = prebookValue(pb, r.personId, d);
+      const pre = isMark(v) ? "" : v;
+      const sched = m.schedule[r.personId]?.[d - 1] ?? "";
+      if (pre !== sched) out.push({ personId: r.personId, day: d, pre, sched });
+    }
+  }
+  return out;
+}
+
 export function startScheduling(
-  s: SchedSnapshot, ym: string, now: string, opts: { force?: boolean } = {},
+  s: SchedSnapshot, ym: string, now: string, opts: { force?: boolean; keepSchedule?: boolean } = {},
 ): { month: MonthDoc; error?: string } {
   const m = clone(s.months[ym]);
   const prev = s.months[prevYm(ym)];
@@ -279,7 +301,15 @@ export function startScheduling(
   if (prev && prev.status !== "published" && !opts.force) return { month: m, error: "上個月尚未發布" };
   const pb = s.prebooks[ym];
   const nd = daysIn(ym);
+  // 沿用 Excel 上傳的排班：有排班列的人照舊，沒有的人才由預班帶入
+  const keep = !!opts.keepSchedule && hasUploadedSchedule(m);
   for (const r of m.roster) {
+    if (keep && (m.schedule[r.personId] ?? []).some(v => !!v)) {
+      const row = m.schedule[r.personId], org = m.origin?.[r.personId] ?? [];
+      m.schedule[r.personId] = Array.from({ length: nd }, (_, i) => row[i] ?? "");
+      (m.origin ??= {})[r.personId] = Array.from({ length: nd }, (_, i) => (org[i] ?? "") as CellOrigin);
+      continue;
+    }
     const days: string[] = [], origin: CellOrigin[] = [];
     for (let d = 1; d <= nd; d++) {
       const c = pb?.cells[cellKey(r.personId, d)];

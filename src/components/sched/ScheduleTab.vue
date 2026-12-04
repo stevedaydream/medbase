@@ -10,6 +10,7 @@ import {
 import type { Layer, CellRef, EditReason } from "@/composables/useGridEditor";
 import { RULE_LABELS, type Issue, type RuleCode } from "@/shared/sched/engine/validate";
 import { prevYm } from "@/shared/sched/calendar";
+import { uploadedScheduleDiffs } from "@/shared/sched/engine/prefill";
 import { DEFAULT_GROUP } from "@/shared/sched/groups";
 import SchedGrid from "./SchedGrid.vue";
 import SidePanel from "./SidePanel.vue";
@@ -102,14 +103,22 @@ function onRestore(snap: SnapshotDoc) {
 const confirmForce = ref(false);
 /** 預班有同日重複值班（R14）時，開始排班前先確認 */
 const confirmDup = ref(false);
+/** Excel「上傳雲端」已把排班寫進開放預班的月份：預設開始排班時沿用 */
+const excelDiffs = computed(() => month.value ? uploadedScheduleDiffs(month.value, store.prebooks[ym.value]) : []);
+const hasExcelSched = computed(() => month.value?.status === "open" && month.value.roster.some(r => (month.value!.schedule[r.personId] ?? []).some(v => !!v)));
+const useExcelSched = ref(true);
+const showExcelDiffs = ref(false);
+watch(ym, () => { useExcelSched.value = true; showExcelDiffs.value = false; });
+const pName = (id: string) => personById(id)?.name ?? id;
 async function onStart(force = false, dupOk = false) {
-  if (!dupOk && dupIssues.value.length) { confirmDup.value = true; return; }
+  const keep = hasExcelSched.value && useExcelSched.value;
+  if (!keep && !dupOk && dupIssues.value.length) { confirmDup.value = true; return; }
   confirmDup.value = false;
   busy.value = true;
   try {
-    await beginScheduling(ym.value, force);
+    await beginScheduling(ym.value, force, keep);
     confirmForce.value = false;
-    emit("toast", "已開始排班：預班凍結並帶入排班層");
+    emit("toast", keep ? "已開始排班：沿用 Excel 上傳的排班" : "已開始排班：預班凍結並帶入排班層");
   } catch (e) {
     if (e instanceof LockedError) lockConflict.value = e.holder.name;
     else if ((e as Error).message === "上個月尚未發布") { confirmForce.value = true; startDupOk.value = dupOk; }
@@ -294,6 +303,20 @@ const lockTime = computed(() => lock.value ? new Date(lock.value.at).toLocaleStr
       <span class="text-warning">{{ lockConflict }} 正在這個月份排班。強制接手會讓對方的電腦無法再存檔，請先確認對方已離開。</span>
       <button class="px-2 py-1 border border-warning/60 rounded text-warning" @click="month?.status === 'published' ? startPostEdit(true) : takeLock(true)">強制接手</button>
       <button class="px-2 py-1 text-muted" @click="lockConflict = ''">取消</button>
+    </div>
+    <div v-if="hasExcelSched && isStaff" class="px-3 py-2 bg-accent/10 border-b border-accent/40 text-xs space-y-1">
+      <div class="flex flex-wrap items-center gap-2">
+        <span class="text-fg font-semibold">Excel 已上傳這個月的排班</span>
+        <span class="text-fg-secondary">{{ excelDiffs.length ? `和下面的預班（含系統預填）有 ${excelDiffs.length} 格不同` : "和預班相同" }}</span>
+        <button v-if="excelDiffs.length" class="text-accent hover:underline" @click="showExcelDiffs = !showExcelDiffs">{{ showExcelDiffs ? "收起" : "看差異" }}</button>
+        <label class="flex items-center gap-1 ml-auto cursor-pointer">
+          <input v-model="useExcelSched" type="checkbox" />
+          <span>開始排班時沿用 Excel 的排班（不勾＝用預班重建）</span>
+        </label>
+      </div>
+      <div v-if="showExcelDiffs" class="grid grid-cols-2 md:grid-cols-4 gap-x-4 text-fg-secondary max-h-40 overflow-auto">
+        <span v-for="d in excelDiffs" :key="d.personId + d.day">{{ Number(ym.slice(4)) }}/{{ d.day }} {{ pName(d.personId) }}：{{ d.pre || "空白" }} → <b class="text-fg">{{ d.sched || "空白" }}</b></span>
+      </div>
     </div>
     <div v-if="confirmForce" class="flex items-center gap-2 px-3 py-2 bg-warning/10 border-b border-warning/40 text-xs">
       <span class="text-warning">{{ prevYm(ym) }} 尚未發布，配額餘數的交接依據（X）還沒定案。</span>
