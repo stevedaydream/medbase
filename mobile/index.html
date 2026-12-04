@@ -17,6 +17,33 @@
 </head>
 <body>
   <div id="app"></div>
+  <!-- 開不起來的保險：8 秒後畫面還是空的，就顯示錯誤與「清除快取並重新載入」（不依賴 App 程式本身） -->
+  <script>
+    (function () {
+      var errs = [];
+      window.addEventListener('error', function (e) { errs.push(String(e.message || (e.target && (e.target.src || e.target.href)) || 'error')); }, true);
+      window.addEventListener('unhandledrejection', function (e) { errs.push(String(e.reason && e.reason.message || e.reason)); });
+      window.__mbReset = function () {
+        var jobs = [];
+        if (navigator.serviceWorker) jobs.push(navigator.serviceWorker.getRegistrations().then(function (rs) { return Promise.all(rs.map(function (r) { return r.unregister(); })); }));
+        if (window.caches) jobs.push(caches.keys().then(function (ks) { return Promise.all(ks.map(function (k) { return caches.delete(k); })); }));
+        try { sessionStorage.clear(); } catch (e) {}
+        Promise.all(jobs).catch(function () {}).then(function () { location.replace('/'); });
+      };
+      setTimeout(function () {
+        var app = document.getElementById('app');
+        if (!app || app.children.length) return;
+        var box = document.createElement('div');
+        box.style.cssText = 'position:fixed;inset:0;display:flex;align-items:center;justify-content:center;padding:24px;background:#131720;color:#e5e7eb;font:15px/1.6 system-ui,sans-serif;z-index:9999';
+        box.innerHTML = '<div style="max-width:320px;text-align:center"><p style="font-weight:700;font-size:18px">MedBase 沒有正常開啟</p>' +
+          '<p style="color:#9ca3af">可能是更新後的舊快取，按下方按鈕清除快取並重新載入（不會登出）。</p>' +
+          '<button onclick="__mbReset()" style="margin-top:12px;width:100%;height:48px;border:0;border-radius:12px;background:#0891b2;color:#fff;font-weight:700;font-size:16px">清除快取並重新載入</button>' +
+          '<pre id="mb-err" style="margin-top:16px;text-align:left;white-space:pre-wrap;word-break:break-all;font-size:11px;color:#6b7280"></pre></div>';
+        document.body.appendChild(box);
+        document.getElementById('mb-err').textContent = errs.slice(0, 5).join('\n');
+      }, 8000);
+    })();
+  </script>
   <script type="module" src="/src/main.ts"></script>
 </body>
 </html>

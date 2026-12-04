@@ -3,7 +3,7 @@
 // - /assets/*（檔名含雜湊）：快取優先，內容不會變
 // - /api/*：一律走網路、不快取（含個人資料與密碼）
 // 資料的離線快取由 App 自己存在 IndexedDB，不經過這裡
-const CACHE = 'medbase-v2';
+const CACHE = 'medbase-v3';
 const SHELL = ['/', '/manifest.json', '/icon-192.png'];
 
 self.addEventListener('install', (event) => {
@@ -38,7 +38,9 @@ self.addEventListener('fetch', (event) => {
   if (url.pathname.startsWith('/assets/')) {
     event.respondWith(
       caches.match(req).then(hit => hit || fetch(req).then(res => {
-        if (res.ok) { const copy = res.clone(); caches.open(CACHE).then(c => c.put(req, copy)); }
+        // 舊檔名的檔案已不存在時，Vercel 會回 index.html：不能把它當程式檔快取起來
+        const type = res.headers.get('content-type') || '';
+        if (res.ok && !type.includes('text/html')) { const copy = res.clone(); caches.open(CACHE).then(c => c.put(req, copy)); }
         return res;
       }))
     );
