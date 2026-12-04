@@ -54,10 +54,11 @@ async function doUnlock() {
   else unlockError.value = '密碼錯誤'
 }
 
-// 生物辨識解鎖（設定頁開啟後）：上鎖時顯示按鈕；iOS 需要點擊才會跳 Face ID，所以不自動觸發
+// 生物辨識解鎖（設定頁開啟後）：上鎖或回到 App 時自動跳出 Face ID／指紋；
+// 系統不允許自動跳出（iOS 有時要求先點一下）或使用者取消時，留下按鈕和密碼
 watch(() => session.user?.his, his => refreshBio(his), { immediate: true })
 const bioBusy = ref(false)
-async function doBioUnlock() {
+async function doBioUnlock(auto = false) {
   if (!session.user || bioBusy.value) return
   unlockError.value = ''
   bioBusy.value = true
@@ -65,12 +66,21 @@ async function doBioUnlock() {
     if (await verifyBio(session.user.his)) { unlockVerified(); pw.value = ''; refresh() }
     else unlockError.value = '生物辨識未通過，請改用密碼'
   } catch (e) {
-    // 使用者取消或逾時是 NotAllowedError：不當錯誤，留在鎖定畫面
-    if ((e as DOMException)?.name !== 'NotAllowedError') unlockError.value = '無法使用生物辨識，請改用密碼'
+    // 使用者取消、逾時或系統要求先點擊都是 NotAllowedError：不當錯誤，留在鎖定畫面
+    if ((e as DOMException)?.name !== 'NotAllowedError' && !auto) unlockError.value = '無法使用生物辨識，請改用密碼'
   } finally {
     bioBusy.value = false
   }
 }
+function autoBio() {
+  if (session.user && session.locked && bioEnabled.value && document.visibilityState === 'visible') void doBioUnlock(true)
+}
+// 剛上鎖（含開 App 時判定已閒置）→ 自動跳一次
+watch(() => session.user && session.locked && bioEnabled.value, on => { if (on) setTimeout(autoBio, 300) }, { immediate: true })
+// 鎖著的時候切回 App → 再自動跳一次
+const onVisible = () => { if (document.visibilityState === 'visible') setTimeout(autoBio, 300) }
+onMounted(() => document.addEventListener('visibilitychange', onVisible))
+onUnmounted(() => document.removeEventListener('visibilitychange', onVisible))
 </script>
 
 <template>
@@ -90,7 +100,7 @@ async function doBioUnlock() {
           <p class="text-xs text-muted font-mono">HIS {{ session.user.his }}</p>
           <p class="mt-2 text-sm text-fg-secondary">閒置超過 15 分鐘，請{{ bioEnabled ? '用生物辨識或' : '' }}輸入 HIS 密碼解鎖</p>
         </div>
-        <button v-if="bioEnabled" type="button" @click="doBioUnlock" :disabled="bioBusy"
+        <button v-if="bioEnabled" type="button" @click="doBioUnlock()" :disabled="bioBusy"
           class="w-full h-12 rounded-xl bg-accent text-white font-bold disabled:opacity-40">
           {{ bioBusy ? '驗證中…' : '用 Face ID／指紋解鎖' }}
         </button>

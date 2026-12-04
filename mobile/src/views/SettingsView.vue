@@ -27,7 +27,7 @@ async function toggleBio() {
     await enableBio(session.user.his, session.user.name)
     toast('已開啟：閒置上鎖時可用生物辨識解鎖')
   } catch (e) {
-    if ((e as DOMException)?.name !== 'NotAllowedError') toast(`無法開啟：${(e as Error).message}`)
+    toast((e as DOMException)?.name === 'NotAllowedError' ? '未完成生物辨識，尚未開啟' : `無法開啟：${(e as Error).message}`)
   } finally {
     bioBusy.value = false
   }
@@ -149,8 +149,10 @@ const THEMES: { key: ThemeMode; label: string }[] = [
       <section class="p-4 rounded-2xl bg-surface border border-hairline space-y-2">
         <div class="flex items-center justify-between gap-3">
           <div>
-            <p class="font-bold text-fg">生物辨識解鎖</p>
-            <p class="text-xs text-muted leading-relaxed">閒置 15 分鐘上鎖後，可用 Face ID／指紋解鎖，不必再輸入密碼。只在這支手機上驗證，不會傳送你的指紋或臉部資料。</p>
+            <p class="font-bold text-fg">生物辨識解鎖
+              <span class="ml-1 text-xs font-bold" :class="bioEnabled ? 'text-success' : 'text-muted'">{{ bioEnabled ? '✓ 已開啟' : '未開啟' }}</span>
+            </p>
+            <p class="text-xs text-muted leading-relaxed">閒置 15 分鐘上鎖後，回到 App 會自動跳出 Face ID／指紋，不必再輸入密碼。只在這支手機上驗證，不會傳送你的指紋或臉部資料。iPhone 的主畫面 App 和 Safari 要各自開啟。</p>
           </div>
           <button @click="toggleBio" :disabled="bioBusy || (!bioSupported && !bioEnabled)"
             class="shrink-0 h-9 px-4 rounded-xl text-sm font-bold disabled:opacity-40"
