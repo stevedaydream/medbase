@@ -38,11 +38,16 @@ watch(yms, () => { if (!yms.value.includes(ym.value)) ym.value = defaultYm(); })
 const month = computed(() => store.months[ym.value]);
 
 const layer = ref<Layer>("sched");
+/** 開放預班的月份：Excel 已上傳排班時，排班人員預設看 Excel 的排班（唯讀），可切回預班層 */
+const openDefaultLayer = (): Layer => {
+  const m = month.value;
+  return isStaff.value && m?.roster.some(r => (m.schedule[r.personId] ?? []).some(v => !!v)) ? "sched" : "pre";
+};
 watch(ym, () => {
-  layer.value = month.value?.status === "open" ? "pre" : "sched";
+  layer.value = month.value?.status === "open" ? openDefaultLayer() : "sched";
   postEdit.value = false;
 });
-watch(() => month.value?.status, s => { if (s === "open") layer.value = "pre"; else if (s) layer.value = "sched"; }, { immediate: true });
+watch(() => month.value?.status, s => { if (s === "open") layer.value = openDefaultLayer(); else if (s) layer.value = "sched"; }, { immediate: true });
 
 // ── 排班鎖 ────────────────────────────────────────────────────
 const machine = ref("");
@@ -247,10 +252,10 @@ const lockTime = computed(() => lock.value ? new Date(lock.value.at).toLocaleStr
         {{ STATUS[month.status] }}{{ postEdit ? "・修改中" : "" }}
       </span>
 
-      <div v-if="month && month.status !== 'open'" class="flex border border-hairline rounded overflow-hidden ml-1">
+      <div v-if="month && (month.status !== 'open' || (hasExcelSched && isStaff))" class="flex border border-hairline rounded overflow-hidden ml-1">
         <button v-for="l in (['sched', 'pre'] as const)" :key="l" class="px-2.5 py-1"
           :class="layer === l ? 'bg-accent text-white' : 'text-muted hover:bg-elevated'" @click="layer = l">
-          {{ l === "sched" ? "排班層" : "預班層（凍結）" }}
+          {{ month.status === "open" ? (l === "sched" ? "Excel 排班（唯讀）" : "預班層") : l === "sched" ? "排班層" : "預班層（凍結）" }}
         </button>
       </div>
       <label class="flex items-center gap-1 text-muted ml-1"><input v-model="showInactive" type="checkbox" />顯示非在職</label>
@@ -307,7 +312,7 @@ const lockTime = computed(() => lock.value ? new Date(lock.value.at).toLocaleStr
     <div v-if="hasExcelSched && isStaff" class="px-3 py-2 bg-accent/10 border-b border-accent/40 text-xs space-y-1">
       <div class="flex flex-wrap items-center gap-2">
         <span class="text-fg font-semibold">Excel 已上傳這個月的排班</span>
-        <span class="text-fg-secondary">{{ excelDiffs.length ? `和下面的預班（含系統預填）有 ${excelDiffs.length} 格不同` : "和預班相同" }}</span>
+        <span class="text-fg-secondary">{{ excelDiffs.length ? `和預班（含系統預填）有 ${excelDiffs.length} 格不同；在「Excel 排班」檢視中以藍點標出` : "和預班相同" }}</span>
         <button v-if="excelDiffs.length" class="text-accent hover:underline" @click="showExcelDiffs = !showExcelDiffs">{{ showExcelDiffs ? "收起" : "看差異" }}</button>
         <label class="flex items-center gap-1 ml-auto cursor-pointer">
           <input v-model="useExcelSched" type="checkbox" />

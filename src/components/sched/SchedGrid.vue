@@ -58,6 +58,26 @@ const targets = computed(() => {
 const approved = computed(() => new Set((ed.month.value?.changeLog ?? []).filter(c => c.approved).map(c => c.personId)));
 const changedCells = computed(() => new Set((ed.month.value?.changeLog ?? []).map(c => `${c.personId}|${c.day}`)));
 const swapCells = computed(() => new Set((ed.month.value?.swaps ?? []).flatMap(s => [`${s.a}|${s.day}`, `${s.b}|${s.day}`])));
+/** 預班層：預填換人的格子（交出去的人與接手的人都標 ⇄） */
+const prefillSwapTip = computed(() => {
+  const out = new Map<string, string>();
+  const nm = (id: string) => store.people.find(p => p.id === id)?.name ?? id;
+  for (const sw of ed.month.value?.prefillSwaps ?? []) {
+    const t = `預填換人：${sw.code} ${nm(sw.from)} → ${nm(sw.to)}（輪序不變）${sw.note ? `
+${sw.note}` : ""}`;
+    out.set(`${sw.to}|${sw.day}`, t);
+    out.set(`${sw.from}|${sw.day}`, t);
+  }
+  return out;
+});
+/** 開放預班時檢視 Excel 上傳的排班：和預班（含系統預填）不同的格子 */
+function excelDiff(id: string, d: number): string {
+  const m = ed.month.value;
+  if (props.layer !== "sched" || m?.status !== "open") return "";
+  const v = ed.prebook.value?.cells[cellKey(id, d)]?.v ?? "";
+  const pre = isMark(v) ? "" : v;
+  return pre !== (m.schedule[id]?.[d - 1] ?? "") ? `Excel 改過（預填：${pre || "空白"}）` : "";
+}
 
 const prevTail = computed(() => {
   const pm = store.months[prevYm(props.ym)];
@@ -455,6 +475,8 @@ const statusOf = (id: string, itemId: string) => {
             <span :class="isMark(display(r.personId, d)) ? 'text-danger text-2xs' : ''">{{ display(r.personId, d) }}</span>
             <span v-if="markOf(r.personId, d)" class="absolute top-0 right-0.5 text-2xs text-danger leading-none">{{ markOf(r.personId, d) === "勿休" ? "⊘休" : "⊘值" }}</span>
             <span v-if="layer === 'sched' && swapCells.has(`${r.personId}|${d}`)" class="absolute bottom-0 left-0.5 text-2xs leading-none text-warning" title="換班">⇄</span>
+            <span v-if="layer === 'pre' && prefillSwapTip.has(`${r.personId}|${d}`)" class="absolute bottom-0 left-0.5 text-2xs leading-none text-accent" :title="prefillSwapTip.get(`${r.personId}|${d}`)">⇄</span>
+            <span v-if="excelDiff(r.personId, d)" class="absolute top-0.5 left-0.5 w-1.5 h-1.5 rounded-full bg-accent" :title="excelDiff(r.personId, d)"></span>
             <span v-if="layer === 'sched' && changedCells.has(`${r.personId}|${d}`)" class="absolute top-0.5 left-0.5 w-1.5 h-1.5 rounded-full bg-warning" title="發布後修改過"></span>
           </td>
           <td v-for="it in items" :key="it.id" class="px-1.5 text-center tabular-nums border-b border-hairline" :class="statusOf(r.personId, it.id).cls">
