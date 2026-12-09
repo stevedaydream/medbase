@@ -332,6 +332,8 @@ export interface MonthDoc {
   staffing: Staffing;
   schedule: Record<string, string[]>;     // personId → 每日班別（index 0 = 1 號；"" = 空白）
   origin: Record<string, CellOrigin[]>;
+  /** 發布時自動補上的空格（平日 S1、週六 H3）；期限內退回時還原成空白。舊文件沒有此欄 */
+  blankFilled?: { personId: string; day: number; v: string }[];
   markers: Record<string, { v: string | null; x: string | null }>; // 配額項目 → V／X
   frozenQuotas: Record<string, Record<string, number>> | null;     // 發布時定案
   weekend: { start: WeekendPointers; end: WeekendPointers | null };

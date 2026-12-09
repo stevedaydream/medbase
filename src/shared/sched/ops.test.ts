@@ -71,7 +71,21 @@ describe("ops", () => {
     expect(pub.months[0].frozenQuotas).toBeTruthy();
     expect(pub.notices.map(n => n.personId).sort()).toEqual(["a", "b", "c", "d", "e"]);
     expect(pub.logs[0].detail).toContain("仍有 3 項");
+    // 空格補上：平日 S1、週六 H3，週日不補；退回時還原成空白
+    const pm = pub.months[0];
+    const blanks = st.months[0].roster.flatMap(r => (st.months[0].schedule[r.personId] ?? []).map((v, i) => ({ id: r.personId, d: i + 1, v })).filter(x => !x.v));
+    const wd = blanks.find(x => new Date(2026, 10, x.d).getDay() === 3)!; // 週三
+    expect(pm.schedule[wd.id][wd.d - 1]).toBe("S1");
+    const sat = blanks.find(x => new Date(2026, 10, x.d).getDay() === 6);
+    if (sat) expect(pm.schedule[sat.id][sat.d - 1]).toBe("H3");
+    const sun = blanks.find(x => new Date(2026, 10, x.d).getDay() === 0);
+    if (sun) expect(pm.schedule[sun.id][sun.d - 1]).toBe("");
+    expect(pm.blankFilled!.length).toBeGreaterThan(0);
+    expect(pub.logs[0].detail).toContain("空格補 S1／H3");
     s = applyToState(s, pub);
+    const rv = opRevert(s, "202611", "x", "2026-10-02T00:00:00.000Z").months[0];
+    expect(rv.schedule[wd.id][wd.d - 1]).toBe("");
+    expect(rv.blankFilled).toBeUndefined();
     expect(opRevert(s, "202611", "x", "2026-10-02T00:00:00.000Z").months[0].status).toBe("scheduling");
     expect(() => opRevert(s, "202611", "x", "2026-10-04T00:00:00.000Z")).toThrow("已超過可退回期限");
   });

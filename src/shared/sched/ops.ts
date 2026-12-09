@@ -5,8 +5,8 @@
 import type {
   MonthDoc, PrebookDoc, Duty84Doc, CnyDoc, DebtRec, NoticeItem, RuleParams, EstDoc, Person, LockInfo, RosterEntry,
 } from "./types";
-import { newId, clone, cellKey, emptyFlags, emptyMonth, CONSTRAINT_MARKS, OPEN_MONTHS, NEAR_MONTHS, isNewOn, carryRoster } from "./types";
-import { nextYm, prevYm, toYm, ymParts, daysIn } from "./calendar";
+import { newId, clone, cellKey, emptyFlags, emptyMonth, CONSTRAINT_MARKS, OPEN_MONTHS, NEAR_MONTHS, isNewOn, carryRoster, BLANK_BY_DAYTYPE } from "./types";
+import { nextYm, prevYm, toYm, ymParts, daysIn, dayTypeOf } from "./calendar";
 import { recomputeFrom, startScheduling, cellFnOf, newMonthFrom, type SchedSnapshot, type Notice } from "./engine/prefill";
 import { computeQuotas } from "./engine/quota";
 import { settleDebts } from "./engine/swaps";
@@ -144,6 +144,18 @@ export function opPublish(s: OpsState, ym: string, unresolved: number, actor: st
   const m0 = s.months[ym];
   if (!m0 || m0.status !== "scheduling") throw new Error("此月份不在排班中");
   const m = clone(m0);
+  // 排班習慣：發布時空格補上平日 S1、週六 H3（本月在職、非支援的人；週日／國定假日不補）
+  m.blankFilled = [];
+  for (const r of m.roster) {
+    if (!r.flags.active || r.flags.support) continue;
+    const row = (m.schedule[r.personId] ??= []);
+    for (let d = 1; d <= daysIn(ym); d++) {
+      const v = BLANK_BY_DAYTYPE[dayTypeOf(ym, d, s.holidays)];
+      if (!v || row[d - 1]) continue;
+      row[d - 1] = v;
+      m.blankFilled.push({ personId: r.personId, day: d, v });
+    }
+  }
   const q = computeQuotas({ month: m, holidays: s.holidays, shifts: s.shifts, items: s.quotaItems, cell: cellFnOf(m, s.prebooks[ym]) });
   m.frozenQuotas = q.quotas;
   for (const [k, mk] of Object.entries(q.markers)) m.markers[k] = mk;
@@ -153,7 +165,8 @@ export function opPublish(s: OpsState, ym: string, unresolved: number, actor: st
   for (const sw of m.swaps ?? []) sw.settled = true;
   let p: OpPatch = { ...emptyPatch(), months: [m], debts };
   const added = debts.length - s.debts.length;
-  p.logs.push({ scope: ym, action: "發布", detail: `${unresolved ? `仍有 ${unresolved} 項檢核警告（已確認）；` : ""}配額與 X 定案${added > 0 ? `；新增欠班 ${added} 筆` : ""}`, actor });
+  const nFill = m.blankFilled.length;
+  p.logs.push({ scope: ym, action: "發布", detail: `${unresolved ? `仍有 ${unresolved} 項檢核警告（已確認）；` : ""}配額與 X 定案${added > 0 ? `；新增欠班 ${added} 筆` : ""}${nFill ? `；空格補 S1／H3 共 ${nFill} 格` : ""}`, actor });
   p.notices = m.roster.filter(r => r.flags.active).map(r => notice(r.personId, `${ymParts(ym).y}/${ymParts(ym).m} 班表已發布`, now));
   const next = applyToState(s, p);
   p.ests.push(buildEst(next, m, now));
@@ -175,6 +188,12 @@ export function opRevert(s: OpsState, ym: string, actor: string, now: string): O
   const m = clone(m0);
   m.status = "scheduling";
   m.frozenQuotas = null;
+  // 發布時補的空格還原（之後沒被改過的才還原）
+  for (const f of m.blankFilled ?? []) {
+    const row = m.schedule[f.personId];
+    if (row && row[f.day - 1] === f.v) row[f.day - 1] = "";
+  }
+  delete m.blankFilled;
   const p: OpPatch = { ...emptyPatch(), months: [m] };
   p.logs.push({ scope: ym, action: "退回排班中", detail: "發布後於期限內退回", actor });
   p.ests.push(buildEst(applyToState(s, p), m, now));
