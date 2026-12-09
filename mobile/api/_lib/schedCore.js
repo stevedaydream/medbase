@@ -118,6 +118,9 @@ function isHoliday(h, date) {
 function inCnyRange(h, date) {
   return cnyDutyRanges(h).some((r) => date >= r.from && date <= r.to);
 }
+function inCnyHoliday(h, date) {
+  return h.cny.some((r) => date >= r.from && date <= r.to) && !isCnyNormal(h, date);
+}
 function cnyDutyRanges(h) {
   const n = Math.max(0, Math.trunc(h.cnyCloseDays ?? 0));
   return [...h.cny].sort((a, b) => a.from.localeCompare(b.from)).map((r) => ({ from: addDays(r.from, -n), to: addDays(r.to, -n), year: r.from.slice(0, 4) }));
@@ -671,7 +674,7 @@ function applyAutoOff(m, pb, h, shifts, now) {
     const ids = staffIds$1(m, d);
     const date = dateStr(m.ym, d);
     const t = dayTypeOf(m.ym, d, h);
-    const cny = inCny(h, date);
+    const cny = inCny(h, date) && inCnyHoliday(h, date);
     if (t !== "sunday" && t !== "holiday" && !cny) continue;
     const empty = ids.filter((id) => !doc.cells[cellKey(id, d)]?.v);
     if (!empty.length) continue;

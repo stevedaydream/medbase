@@ -300,7 +300,7 @@ async function clearJoin(id: string) {
     <section class="space-y-2">
       <div class="flex items-center gap-2">
         <h2 class="text-sm font-semibold text-fg">月份</h2>
-        <span class="text-muted">系統自動維持下個月起 6 個月：前 2 個月預填 8-4、國定假日、週末輪序與春節，其餘為遠期（只開放登記休假）</span>
+        <span class="text-muted">系統自動維持下個月起 6 個月：前 3 個月預填 8-4、國定假日、週末輪序與春節，其餘為遠期（只開放登記休假）</span>
         <button class="ml-auto px-2 py-1 text-muted hover:text-fg disabled:opacity-40" :disabled="busy || !firstOpenYm()"
           @click="run(null, '手動重新計算', isSuper)">重新計算</button>
       </div>

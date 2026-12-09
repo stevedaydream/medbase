@@ -246,4 +246,14 @@ describe("週日／國定假日／春節自動補 OFF", () => {
     expect(r.doc.cells[cellKey("c", 15)]).toBeUndefined();
     expect(r.warnings.join()).toContain("2026-11-15 可休 2 人、還沒排班的有 3 人");
   });
+
+  it("關病房那天（放假前提前輪值）不補 OFF；放假且還在輪值的日子照樣補", () => {
+    // 放假 11/18～11/19，放假前 1 天關病房：11/17（二）開始輪值
+    const h = { ...emptyHolidays(), cny: [{ from: "2026-11-18", to: "2026-11-19" }], cnyCloseDays: 1 };
+    const r = applyAutoOff(month(), { ym: "202611", cells: {} }, h, DEFAULT_SHIFTS, "now");
+    expect(r.doc.cells[cellKey("c", 17)]).toBeUndefined();
+    expect(r.doc.cells[cellKey("c", 18)]?.auto).toBe(true);
+    // 11/19 已開病房（本例不是國定假日）：照平日，不補
+    expect(r.doc.cells[cellKey("c", 19)]).toBeUndefined();
+  });
 });

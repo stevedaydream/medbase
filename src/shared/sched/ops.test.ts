@@ -201,12 +201,12 @@ describe("預填換人", () => {
 });
 
 describe("自動維持開放範圍（ADR-020）", () => {
-  const TODAY = new Date(2026, 9, 2); // 2026-10-02 → 範圍 202611–202704，近期 202611、202612
+  const TODAY = new Date(2026, 9, 2); // 2026-10-02 → 範圍 202611–202704，近期 202611、202612、202701
   const prefilledCells = (st: OpsState, ym: string) => Object.values(st.prebooks[ym]?.cells ?? {}).filter(c => c.src === "sys").length;
 
-  it("範圍：下個月起 6 個月，前 2 個月為近期；跨年正確", () => {
-    expect(monthWindow(TODAY)).toEqual({ near: ["202611", "202612"], far: ["202701", "202702", "202703", "202704"] });
-    expect(monthWindow(new Date(2026, 11, 31)).near).toEqual(["202701", "202702"]);
+  it("範圍：下個月起 6 個月，前 3 個月為近期；跨年正確", () => {
+    expect(monthWindow(TODAY)).toEqual({ near: ["202611", "202612", "202701"], far: ["202702", "202703", "202704"] });
+    expect(monthWindow(new Date(2026, 11, 31)).near).toEqual(["202701", "202702", "202703"]);
   });
 
   it("建立缺少的月份為遠期、不預填；已預填的月份不受影響；再跑一次沒有變動", () => {
@@ -215,10 +215,12 @@ describe("自動維持開放範圍（ADR-020）", () => {
     const p = opEnsureMonths(s, TODAY, "排班者", NOW);
     s = applyToState(s, p);
     expect(Object.keys(s.months).sort()).toEqual(["202610", "202611", "202612", "202701", "202702", "202703", "202704"]);
-    // 202612 位於近期：建立後立即預填
-    expect(s.months["202612"].prefilled).toBe(true);
-    expect(prefilledCells(s, "202612")).toBeGreaterThan(0);
-    for (const ym of ["202701", "202702", "202703", "202704"]) {
+    // 202612、202701 位於近期：建立後立即預填
+    for (const ym of ["202612", "202701"]) {
+      expect(s.months[ym].prefilled).toBe(true);
+      expect(prefilledCells(s, ym)).toBeGreaterThan(0);
+    }
+    for (const ym of ["202702", "202703", "202704"]) {
       expect(s.months[ym].prefilled).toBe(false);
       expect(prefilledCells(s, ym)).toBe(0);
       expect(p.ests.find(e => e.ym === ym)?.prefilled).toBe(false);
@@ -231,12 +233,12 @@ describe("自動維持開放範圍（ADR-020）", () => {
   it("遠期名單跟著最近的已預填月份；停用的人移出", () => {
     let s = base();
     s = applyToState(s, opEnsureMonths(s, TODAY, "x", NOW));
-    s.months["202612"] = { ...s.months["202612"], roster: s.months["202612"].roster.filter(r => r.personId !== "e") };
+    s.months["202701"] = { ...s.months["202701"], roster: s.months["202701"].roster.filter(r => r.personId !== "e") };
     s.people = s.people.map(p => p.id === "d" ? { ...p, active: false } : p);
     s = applyToState(s, opEnsureMonths(s, TODAY, "x", NOW));
     expect(s.months["202704"].roster.map(r => r.personId)).toEqual(["a", "b", "c"]);
     // 已預填但仍開放預班的近期月份也移出停用的人
-    expect(s.months["202612"].roster.map(r => r.personId)).toEqual(["a", "b", "c"]);
+    expect(s.months["202701"].roster.map(r => r.personId)).toEqual(["a", "b", "c"]);
   });
 
   it("停用的人：開放中的月份移出、新月份不帶入；已開始排班的月份保留；本月非在職（支援）照舊沿用", () => {
@@ -262,24 +264,24 @@ describe("自動維持開放範圍（ADR-020）", () => {
   it("月份進入近期時第一次預填：覆蓋員工預約並通知", () => {
     let s = base();
     s = applyToState(s, opEnsureMonths(s, TODAY, "x", NOW));
-    expect(s.months["202701"].prefilled).toBe(false);
+    expect(s.months["202702"].prefilled).toBe(false);
     // 遠期先登記整月休假，進入近期後輪序一定會覆蓋到
     const cells: Record<string, { v: string; src: "emp"; by: string; at: string }> = {};
-    for (let d = 1; d <= 31; d++) cells[`a|${d}`] = { v: "OFF", src: "emp", by: "a", at: NOW };
-    s.prebooks["202701"] = { ym: "202701", cells };
+    for (let d = 1; d <= 28; d++) cells[`a|${d}`] = { v: "OFF", src: "emp", by: "a", at: NOW };
+    s.prebooks["202702"] = { ym: "202702", cells };
     const p = opEnsureMonths(s, new Date(2026, 11, 1), "x", NOW);
     s = applyToState(s, p);
-    expect(s.months["202701"].prefilled).toBe(true);
-    expect(prefilledCells(s, "202701")).toBeGreaterThan(0);
+    expect(s.months["202702"].prefilled).toBe(true);
+    expect(prefilledCells(s, "202702")).toBeGreaterThan(0);
     expect(p.notices.some(n => n.personId === "a")).toBe(true);
-    expect(p.logs.some(l => l.scope === "202701" && l.action === "進入近期")).toBe(true);
+    expect(p.logs.some(l => l.scope === "202702" && l.action === "進入近期")).toBe(true);
     expect(Object.keys(s.months)).toContain("202705");
   });
 
   it("沒有任何月份時不動作；遠期月份不能開始排班", () => {
     expect(isEmptyPatch(opEnsureMonths({ ...base(), months: {}, prebooks: {} }, TODAY, "x", NOW))).toBe(true);
     const s = applyToState(base(), opEnsureMonths(base(), TODAY, "x", NOW));
-    expect(() => opStartMonth(s, "202701", true, "x", NOW)).toThrow("遠期月份");
+    expect(() => opStartMonth(s, "202702", true, "x", NOW)).toThrow("遠期月份");
   });
 });
 

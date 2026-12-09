@@ -7,7 +7,7 @@ import type {
   CellOrigin, WeekendPointers,
 } from "../types";
 import { cellKey, emptyMonth, clone, CONSTRAINT_MARKS, isNewOn, carryRoster } from "../types";
-import { daysIn, dateStr, dayOfDate, ymOfDate, prevYm, nextYm, addDays, dowOf, dayTypeOf, inCny } from "../calendar";
+import { daysIn, dateStr, dayOfDate, ymOfDate, prevYm, nextYm, addDays, dowOf, dayTypeOf, inCny, inCnyHoliday } from "../calendar";
 import {
   holidayAssigns, weekendAssigns, duty84Assigns, cnyAssigns, recompute84, recomputeCny, type Assign,
 } from "./rotation";
@@ -166,7 +166,7 @@ export function applyPrefill(pb: PrebookDoc, assigns: Assign[], now: string, rea
 export const AUTO_OFF_REASON = "週日／國定假日自動補休";
 
 /**
- * 週日、國定假日、春節：預填後沒有任何班的人自動補 OFF（src sys、auto），
+ * 週日、國定假日、春節放假：預填後沒有任何班的人自動補 OFF（src sys、auto），
  * 讓每日已休／可休與每人休假天數在預班時就準確。
  * 不覆蓋任何已登記的格子；要補的人比可休人數多（例如單日人力微調需要有人上班）時當天不補、提示。
  */
@@ -182,7 +182,8 @@ export function applyAutoOff(
     const ids = staffIds(m, d);
     const date = dateStr(m.ym, d);
     const t = dayTypeOf(m.ym, d, h);
-    const cny = inCny(h, date);
+    // 關病房提前輪值的日子（還沒放假）不算春節休：只有輪值的人有班，其他人照平日，不補 OFF
+    const cny = inCny(h, date) && inCnyHoliday(h, date);
     if (t !== "sunday" && t !== "holiday" && !cny) continue;
     const empty = ids.filter(id => !doc.cells[cellKey(id, d)]?.v);
     if (!empty.length) continue;

@@ -281,7 +281,7 @@ export interface NoticeItem {
 // ── 開放範圍（ADR-020）──────────────────────────────────────────────
 /** 自下個月起開放預班的月數；前 NEAR_MONTHS 個月為近期（系統預填），其餘為遠期（只登記休假） */
 export const OPEN_MONTHS = 6;
-export const NEAR_MONTHS = 2;
+export const NEAR_MONTHS = 3;
 
 // ── 每月文件 ──────────────────────────────────────────────────────────
 export type MonthStatus = "open" | "scheduling" | "published";

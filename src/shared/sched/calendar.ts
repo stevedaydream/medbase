@@ -44,6 +44,11 @@ export function inCnyRange(h: HolidayDoc, date: string): boolean {
   return cnyDutyRanges(h).some(r => date >= r.from && date <= r.to);
 }
 
+/** 日期落在春節放假區間內（不含關病房提前輪值的日子、不含指定為一般日） */
+export function inCnyHoliday(h: HolidayDoc, date: string): boolean {
+  return h.cny.some(r => date >= r.from && date <= r.to) && !isCnyNormal(h, date);
+}
+
 /**
  * 春節實際輪值區間：從關病房那天起算。cny 存的是放假區間，有設定 cnyCloseDays 時整段提前那幾天
  * （例：2027 放假 2/4～2/10、放假前 1 天關病房 → 輪值 2/3～2/9）。year 是該次春節所屬年份。

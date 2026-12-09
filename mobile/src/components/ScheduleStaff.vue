@@ -298,7 +298,7 @@ const mD = computed(() => Number(ym.value.slice(4)))
       </div>
       <div v-if="month" class="px-3 flex gap-2 flex-wrap">
         <button v-if="month.status === 'open'" :disabled="busy || month.prefilled === false" @click="onStart()" class="h-9 px-3 rounded-lg bg-accent text-white text-sm font-bold disabled:opacity-40">開始排班</button>
-        <p v-if="month.status === 'open' && month.prefilled === false" class="w-full text-xs text-muted">遠期月份：只開放登記休假，進入近期（前 2 個月）後才預填、才能開始排班</p>
+        <p v-if="month.status === 'open' && month.prefilled === false" class="w-full text-xs text-muted">遠期月份：只開放登記休假，進入近期（前 3 個月）後才預填、才能開始排班</p>
         <template v-if="month.status === 'scheduling'">
           <button :disabled="busy" @click="reopenAsk = reopenLoss(ym)" class="h-9 px-3 rounded-lg border border-hairline text-sm">退回開放預班…</button>
           <button v-if="!mine" :disabled="busy" @click="run(() => acquireLock(ym), '已取得排班鎖')" class="h-9 px-3 rounded-lg border border-warning text-warning text-sm font-bold">取得排班鎖</button>

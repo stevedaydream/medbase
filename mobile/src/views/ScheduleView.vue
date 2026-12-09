@@ -389,7 +389,7 @@ const fmtTime = (iso: string) => { const d = new Date(iso); return `${d.getMonth
           <div class="mt-1 text-xs text-muted">已登記休假 {{ myOffBooked }} 天<template v-if="myAutoOff">（含週日／國定假日自動補休 {{ myAutoOff }} 天）</template></div>
         </div>
 
-        <p v-if="far" class="px-4 mb-2 text-xs text-muted">這個月份還沒預填週末輪序與 8-4，進入近期（前 2 個月）時才會預填；預填若排到你登記的日子，會改掉並通知你。</p>
+        <p v-if="far" class="px-4 mb-2 text-xs text-muted">這個月份還沒預填週末輪序與 8-4，進入近期（前 3 個月）時才會預填；預填若排到你登記的日子，會改掉並通知你。</p>
         <p class="px-4 mb-2 text-xs text-muted">點日期登記；灰底🔒＝系統預填（8-4、國定假日、週末輪序、春節），灰底 OFF＝週日／國定假日自動補休（可改公假）。每格下方為「已休／可休」。</p>
         <div class="grid grid-cols-7 gap-1 px-3">
           <div v-for="w in DOW" :key="w" class="text-center text-xs text-muted py-1">{{ w }}</div>
