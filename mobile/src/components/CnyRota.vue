@@ -3,11 +3,12 @@ import { ref, computed, watch } from 'vue'
 import { sched, doc } from '../lib/sched'
 import { saveCny } from '../lib/schedOps'
 import { toast } from '../lib/ui'
-import { parseCnyOrderText, addCnyNewcomer, nextCnyYear } from '@shared/sched/cnyOrder'
+import { parseCnyOrderText, addCnyNewcomer, nextCnyYear, addCnySwap, removeCnySwap, cnySwapActive, cnySwapNotices, type CnySwapCell } from '@shared/sched/cnyOrder'
+import { notice } from '@shared/sched/ops'
 import { addDays, dowOfDate, isCnyNormal, ymOfDate, cnyDutyRanges } from '@shared/sched/calendar'
 import { cnyDayLabel } from '@shared/sched/holidayLabel'
 import { cnyOrderIds } from '@shared/sched/engine/rotation'
-import type { CnyDoc, HolidayDoc, Person } from '@shared/sched/types'
+import type { CnyDoc, CnySwap, HolidayDoc, NoticeItem, Person } from '@shared/sched/types'
 
 /**
  * 過年輪值（全外科）：仿紙本輪值表，人員依春節輪序由上到下、每天一欄標 D／N。
@@ -53,6 +54,11 @@ const mark = (id: string, d: string) => {
   const e = logOf(d)
   return [e?.D === id ? 'D' : '', e?.N === id ? 'N' : ''].filter(Boolean).join('/')
 }
+/** 這格是換班來的 */
+const swapped = (id: string, d: string) => {
+  const e = logOf(d)
+  return !!e && ((e.D === id && e.orig?.D !== undefined) || (e.N === id && e.orig?.N !== undefined))
+}
 
 const me = computed(() => sched.me?.id ?? '')
 const myDuties = computed(() => days.value.flatMap(d => { const m = mark(me.value, d); return m ? [{ d, m }] : [] }))
@@ -85,10 +91,10 @@ const outside = computed(() => {
 })
 /** 受影響的第一個月：今天之後最近一次春節所在月份 */
 const fromYm = () => { const r = ranges.value.find(x => x.to >= todayStr); return r ? ymOfDate(r.from) : null }
-async function save(next: CnyDoc | null, reason: string, from = fromYm(), h?: HolidayDoc) {
+async function save(next: CnyDoc | null, reason: string, from = fromYm(), h?: HolidayDoc, notices: NoticeItem[] = []) {
   busy.value = true
   try {
-    const r = await saveCny(next, reason, from, h)
+    const r = await saveCny(next, reason, from, h, notices)
     toast(r.notices ? `已更新並重算預填，覆蓋 ${r.notices} 筆預班（已通知）` : '已更新並重算預填')
     return true
   } catch (e) {
@@ -116,6 +122,65 @@ function setCloseDays(v: string) {
 }
 function setLastD(id: string) {
   void save({ ...cny.value, lastD: { ...cny.value.lastD, [prevYear.value]: id || null } }, `春節輪序起點調整（${prevYear.value} 最後一天白八）`)
+}
+
+// ── super 換班：點表上的 D／N 格 ──
+const pick = ref<{ date: string; code: 'D' | 'N'; from: string } | null>(null)
+const swapTo = ref('')
+const swapMode = ref<'give' | 'swap'>('give')
+const swapBack = ref('')   // 互換時對方還回來的班：「date|code」
+const swapNote = ref('')
+function tapCell(id: string, d: string) {
+  if (!isSuper.value || busy.value) return
+  const e = logOf(d)
+  const code = e?.D === id ? 'D' : e?.N === id ? 'N' : null
+  if (!code) return
+  pick.value = { date: d, code, from: id }
+  swapTo.value = ''; swapMode.value = 'give'; swapBack.value = ''; swapNote.value = ''
+}
+/** 可以接班的人：輪序上的在職者（不含自己） */
+const swapCandidates = computed(() => order.value.filter(id => id !== pick.value?.from && info.value[id]?.active !== false))
+/** 對方今年的班（互換時選一個還給原本的人） */
+const backOptions = computed(() => days.value.flatMap(d => {
+  const e = logOf(d)
+  if (!e || !swapTo.value) return []
+  return (['D', 'N'] as const).filter(c => e[c] === swapTo.value).map(c => ({ key: `${d}|${c}`, label: `${md(d)}（${label(d) || DOW[dowOfDate(d)]}）${c}` }))
+}))
+async function confirmSwap() {
+  const p = pick.value
+  if (!p || !swapTo.value) return
+  const cells: CnySwapCell[] = [{ ...p, to: swapTo.value }]
+  if (swapMode.value === 'swap') {
+    if (!swapBack.value) { toast('請選對方要換回來的班'); return }
+    const [date, code] = swapBack.value.split('|') as [string, 'D' | 'N']
+    cells.push({ date, code, from: swapTo.value, to: p.from })
+  }
+  const nm = (id: string) => info.value[id]?.name ?? id
+  let next: CnyDoc
+  try { next = addCnySwap(cny.value, cells, sched.me?.name ?? 'super', new Date().toISOString(), swapNote.value.trim()) }
+  catch (e) { toast((e as Error).message); return }
+  const now = new Date().toISOString()
+  const notices = cnySwapNotices(cells, nm).map(n => notice(n.personId, n.text, now))
+  const what = cells.map(c => `${md(c.date)} ${c.code} ${nm(c.from)}→${nm(c.to)}`).join('、')
+  const from = [...cells.map(c => ymOfDate(c.date))].sort()[0]
+  if (await save(next, `過年${swapMode.value === 'swap' ? '互換' : '換人'}：${what}（手機）`, from, undefined, notices)) pick.value = null
+}
+/** 今年的換班（同 group 合併一列） */
+const yearSwaps = computed(() => {
+  const groups = new Map<string, CnySwap[]>()
+  for (const x of cny.value.swaps ?? []) if (x.date.startsWith(year.value) || days.value.includes(x.date)) groups.set(x.group, [...(groups.get(x.group) ?? []), x])
+  return [...groups.entries()].map(([group, xs]) => ({
+    group, active: xs.every(x => cnySwapActive(cny.value, x)), note: xs[0].note ?? '',
+    text: xs.map(x => `${md(x.date)} ${x.code}：${info.value[x.from]?.name ?? x.from} → ${info.value[x.to]?.name ?? x.to}`).join('；'),
+    from: xs.map(x => ymOfDate(x.date)).sort()[0],
+  }))
+})
+async function cancelSwap(g: { group: string; text: string; from: string }) {
+  if (!confirm(`取消這筆換班，還給原本的人？\n${g.text}`)) return
+  const xs = (cny.value.swaps ?? []).filter(x => x.group === g.group)
+  const now = new Date().toISOString()
+  const notices = xs.flatMap(x => [notice(x.to, `過年 ${md(x.date)} 的 ${x.code} 已取消由你上`, now), notice(x.from, `過年 ${md(x.date)} 的 ${x.code} 還給你上`, now)])
+  await save(removeCnySwap(cny.value, g.group), `取消過年換班：${g.text}（手機）`, g.from, undefined, notices)
 }
 </script>
 
@@ -213,10 +278,47 @@ function setLastD(id: string) {
                 <div v-if="note(id)" class="pl-5 text-[10px] text-danger leading-tight">{{ note(id) }}</div>
               </td>
               <td v-for="d in days" :key="d" class="px-1 py-1.5 border-t border-l border-hairline text-center font-bold text-sm"
-                :class="[id === me ? 'bg-surface' : '', normal(d) ? 'opacity-40' : '', mark(id, d) ? 'text-accent' : '']">{{ mark(id, d) }}</td>
+                :class="[id === me ? 'bg-surface' : '', normal(d) ? 'opacity-40' : '', mark(id, d) ? 'text-accent' : '',
+                  isSuper && mark(id, d) ? 'cursor-pointer active:bg-sunken' : '', pick?.date === d && pick?.from === id ? 'ring-2 ring-inset ring-accent' : '']"
+                @click="tapCell(id, d)">{{ mark(id, d) }}<sup v-if="swapped(id, d)" class="text-[9px] text-warning font-normal">換</sup></td>
             </tr>
           </tbody>
         </table>
+      </div>
+      <!-- super：換班 -->
+      <p v-if="isSuper && !pick" class="px-4 mt-2 text-xs text-muted">點表上的 D／N 可以換給別人上或互換。</p>
+      <div v-if="pick" class="mx-4 mt-3 p-4 rounded-2xl bg-surface border border-accent text-sm space-y-3">
+        <div class="font-bold">{{ md(pick.date) }}（{{ label(pick.date) || DOW[dowOfDate(pick.date)] }}）{{ pick.code }}：{{ info[pick.from]?.name ?? pick.from }}</div>
+        <div class="flex gap-2">
+          <button class="flex-1 h-9 rounded-xl border text-sm font-bold" :class="swapMode === 'give' ? 'border-accent text-accent' : 'border-hairline text-muted'" @click="swapMode = 'give'">給別人上</button>
+          <button class="flex-1 h-9 rounded-xl border text-sm font-bold" :class="swapMode === 'swap' ? 'border-accent text-accent' : 'border-hairline text-muted'" @click="swapMode = 'swap'">互換</button>
+        </div>
+        <label class="block space-y-1"><span class="text-xs text-muted">改由誰上</span>
+          <select v-model="swapTo" class="w-full h-10 px-2 rounded-xl bg-sunken border border-hairline text-base" @change="swapBack = ''">
+            <option value="">— 選人 —</option>
+            <option v-for="id in swapCandidates" :key="id" :value="id">{{ info[id]?.name ?? id }}（{{ info[id]?.unit || '外單位' }}）</option>
+          </select>
+        </label>
+        <label v-if="swapMode === 'swap' && swapTo" class="block space-y-1"><span class="text-xs text-muted">{{ info[swapTo]?.name }} 的哪一班換給 {{ info[pick.from]?.name }}</span>
+          <select v-model="swapBack" class="w-full h-10 px-2 rounded-xl bg-sunken border border-hairline text-base">
+            <option value="">— 選班 —</option>
+            <option v-for="o in backOptions" :key="o.key" :value="o.key">{{ o.label }}</option>
+          </select>
+          <span v-if="!backOptions.length" class="text-xs text-danger">對方今年沒有過年班，只能用「給別人上」</span>
+        </label>
+        <input v-model="swapNote" placeholder="備註（選填）" class="w-full h-10 px-3 rounded-xl bg-sunken border border-hairline text-base" />
+        <p class="text-xs text-muted">輪序本身不變，明年照原本的順序接。雙方會收到通知。</p>
+        <div class="flex gap-2">
+          <button class="flex-1 h-10 rounded-xl border border-hairline font-bold" :disabled="busy" @click="pick = null">取消</button>
+          <button class="flex-1 h-10 rounded-xl bg-accent text-white font-bold disabled:opacity-40" :disabled="busy || !swapTo || (swapMode === 'swap' && !swapBack)" @click="confirmSwap">{{ busy ? '更新中…' : '確定' }}</button>
+        </div>
+      </div>
+      <div v-if="yearSwaps.length" class="mx-4 mt-3 p-4 rounded-2xl bg-surface border border-hairline text-sm space-y-2">
+        <div class="text-xs text-muted">換班紀錄</div>
+        <div v-for="g in yearSwaps" :key="g.group" class="flex items-start gap-2">
+          <div class="flex-1" :class="g.active ? '' : 'line-through text-muted'">{{ g.text }}<span v-if="g.note" class="text-muted">（{{ g.note }}）</span><span v-if="!g.active" class="ml-1 no-underline text-danger text-xs">已失效（輪序改過）</span></div>
+          <button v-if="isSuper" class="shrink-0 h-7 px-2 rounded-lg border border-hairline text-xs disabled:opacity-40" :disabled="busy" @click="cancelSwap(g)">取消</button>
+        </div>
       </div>
       <p class="px-4 mt-2 text-xs text-muted">表上的班會自動預填進每個人的班表（灰底🔒）。輪序與新人設定由 super 維護（手機「編輯過年輪序」或桌機「月份與輪值」）。</p>
     </template>

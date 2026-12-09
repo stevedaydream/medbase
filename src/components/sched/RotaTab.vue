@@ -5,16 +5,17 @@ import {
   useSchedStore, saveGlobal, recompute, sortedYms, personById, firstOpenYm, appendLog, actorName, groupPeople, createFirstMonth,
 } from "@/composables/useSchedStore";
 import { ymOfDate, WEEKDAY_LABEL, dowOfDate, addDays, cnyDutyRanges, inCnyRange } from "@/shared/sched/calendar";
-import type { Duty84Entry, CnyDoc } from "@/shared/sched/types";
+import type { Duty84Entry, CnyDoc, CnySwap, NoticeItem } from "@/shared/sched/types";
 import { cnyOrderIds } from "@/shared/sched/engine/rotation";
-import { parseCnyOrderText, addCnyNewcomer, moveCny, removeCny as removeFromCny, nextCnyYear } from "@/shared/sched/cnyOrder";
+import { parseCnyOrderText, addCnyNewcomer, moveCny, removeCny as removeFromCny, nextCnyYear, addCnySwap, removeCnySwap, cnySwapActive, cnySwapNotices, type CnySwapCell } from "@/shared/sched/cnyOrder";
+import { notice } from "@/shared/sched/ops";
 import {
   planHolidayImport, applyHolidayImport, earliestDate, TW_CALENDAR_URL, HOSPITAL_LEAVE_URL, type HolidayImportPlan, type TwCalDay,
 } from "@/shared/sched/holidayImport";
 import QuotaPreview from "./QuotaPreview.vue";
 
 /** isSuper：國定假日、春節、8-4 為全院共用，只有 super 可以修改（ADR-025） */
-defineProps<{ isSuper: boolean }>();
+const props = defineProps<{ isSuper: boolean }>();
 const emit = defineEmits<{ toast: [msg: string] }>();
 const store = useSchedStore();
 const busy = ref(false);
@@ -244,11 +245,64 @@ const cnyOutside = computed(() => {
 });
 const newcomerYear = ref(nextCnyYear(store.holidays.cny, new Date().toISOString().slice(0, 10)));
 const joinOf = (id: string) => store.cny.join?.[id];
-async function saveCny(next: CnyDoc, reason: string) {
+async function saveCny(next: CnyDoc, reason: string, fromYm?: string, notices: NoticeItem[] = []) {
   store.cny = next;
   await saveGlobal("cny");
+  if (notices.length) { store.notices.push(...notices); await saveGlobal("notices"); }
   const first = cnyDutyRanges(store.holidays).find(r => r.to >= new Date().toISOString().slice(0, 10));
-  await run(first ? ymOfDate(first.from) : null, reason);
+  await run(fromYm ?? (first ? ymOfDate(first.from) : null), reason);
+}
+
+// ── 春節換班（super）：點表上的 D／N ──
+const md = (d: string) => `${Number(d.slice(5, 7))}/${Number(d.slice(8))}`;
+const cnyPick = ref<{ date: string; code: "D" | "N"; from: string } | null>(null);
+const cnySwapTo = ref(""), cnySwapMode = ref<"give" | "swap">("give"), cnySwapBack = ref(""), cnySwapNote = ref("");
+function pickCny(d: string, code: "D" | "N") {
+  const id = cnyLogOf(d)?.[code];
+  if (!props.isSuper || busy.value || !id) return;
+  cnyPick.value = { date: d, code, from: id };
+  cnySwapTo.value = ""; cnySwapMode.value = "give"; cnySwapBack.value = ""; cnySwapNote.value = "";
+}
+const cnyBackOptions = computed(() => {
+  const p = cnyPick.value, to = cnySwapTo.value;
+  if (!p || !to) return [];
+  const y = p.date.slice(0, 4);
+  return store.cny.log.filter(e => e.date.startsWith(y)).flatMap(e =>
+    (["D", "N"] as const).filter(c => e[c] === to).map(c => ({ key: `${e.date}|${c}`, label: `${e.date}（${wd(e.date)}）${c}` })));
+});
+const cnyIsSwapped = (d: string, code: "D" | "N") => cnyLogOf(d)?.orig?.[code] !== undefined;
+async function confirmCnySwap() {
+  const p = cnyPick.value;
+  if (!p || !cnySwapTo.value) return;
+  const cells: CnySwapCell[] = [{ ...p, to: cnySwapTo.value }];
+  if (cnySwapMode.value === "swap") {
+    if (!cnySwapBack.value) { emit("toast", "請選對方要換回來的班"); return; }
+    const [date, code] = cnySwapBack.value.split("|") as [string, "D" | "N"];
+    cells.push({ date, code, from: cnySwapTo.value, to: p.from });
+  }
+  let next: CnyDoc;
+  try { next = addCnySwap(store.cny, cells, actorName(), new Date().toISOString(), cnySwapNote.value.trim()); }
+  catch (e) { emit("toast", (e as Error).message); return; }
+  const now = new Date().toISOString();
+  const notices = cnySwapNotices(cells, id => name(id)).map(n => notice(n.personId, n.text, now));
+  const what = cells.map(c => `${md(c.date)} ${c.code} ${name(c.from)}→${name(c.to)}`).join("、");
+  cnyPick.value = null;
+  await saveCny(next, `春節${cells.length > 1 ? "互換" : "換人"}：${what}`, cells.map(c => ymOfDate(c.date)).sort()[0], notices);
+}
+const cnySwapGroups = computed(() => {
+  const groups = new Map<string, CnySwap[]>();
+  for (const x of store.cny.swaps ?? []) groups.set(x.group, [...(groups.get(x.group) ?? []), x]);
+  return [...groups.entries()].map(([group, xs]) => ({
+    group, active: xs.every(x => cnySwapActive(store.cny, x)), note: xs[0].note ?? "",
+    text: xs.map(x => `${x.date} ${x.code}：${name(x.from)} → ${name(x.to)}`).join("；"),
+    from: xs.map(x => ymOfDate(x.date)).sort()[0], xs,
+  })).sort((a, b) => b.xs[0].date.localeCompare(a.xs[0].date));
+});
+async function cancelCnySwap(g: { group: string; text: string; from: string; xs: CnySwap[] }) {
+  if (!confirm(`取消這筆換班，還給原本的人？\n${g.text}`)) return;
+  const now = new Date().toISOString();
+  const notices = g.xs.flatMap(x => [notice(x.to, `過年 ${md(x.date)} 的 ${x.code} 已取消由你上`, now), notice(x.from, `過年 ${md(x.date)} 的 ${x.code} 還給你上`, now)]);
+  await saveCny(removeCnySwap(store.cny, g.group), `取消春節換班：${g.text}`, g.from, notices);
 }
 /** 關病房：放假前幾天開始春節輪值（整段提前） */
 const closeDays = ref(store.holidays.cnyCloseDays ?? 0);
@@ -507,8 +561,10 @@ async function clearJoin(id: string) {
               <td colspan="2" class="px-2 text-muted">一般日（照常上班）</td>
             </template>
             <template v-else>
-              <td class="px-2">D {{ name(cnyLogOf(d)?.D) }}</td>
-              <td class="px-2">N {{ name(cnyLogOf(d)?.N) }}</td>
+              <td class="px-2" :class="isSuper ? 'cursor-pointer hover:text-accent' : ''" :title="isSuper ? '點一下換給別人上或互換' : ''" @click="pickCny(d, 'D')">
+                D {{ name(cnyLogOf(d)?.D) }}<sup v-if="cnyIsSwapped(d, 'D')" class="text-warning">換</sup></td>
+              <td class="px-2" :class="isSuper ? 'cursor-pointer hover:text-accent' : ''" :title="isSuper ? '點一下換給別人上或互換' : ''" @click="pickCny(d, 'N')">
+                N {{ name(cnyLogOf(d)?.N) }}<sup v-if="cnyIsSwapped(d, 'N')" class="text-warning">換</sup></td>
             </template>
             <td class="px-2">
               <label class="flex items-center gap-1" :class="isSuper ? 'cursor-pointer' : ''">
@@ -518,6 +574,44 @@ async function clearJoin(id: string) {
           </tr>
         </tbody>
       </table>
+      <p v-if="isSuper && cnyDays.length && !cnyPick" class="text-muted">點 D／N 的名字可以換給別人上或互換（輪序本身不變，雙方會收到通知）。</p>
+      <div v-if="cnyPick" class="border border-accent rounded p-3 space-y-2 max-w-2xl">
+        <div class="font-semibold">{{ cnyPick.date }}（{{ wd(cnyPick.date) }}）{{ cnyPick.code }}：{{ name(cnyPick.from) }}</div>
+        <div class="flex items-center gap-3">
+          <label class="flex items-center gap-1 cursor-pointer"><input v-model="cnySwapMode" type="radio" value="give" /> 給別人上</label>
+          <label class="flex items-center gap-1 cursor-pointer"><input v-model="cnySwapMode" type="radio" value="swap" /> 互換</label>
+        </div>
+        <div class="flex items-center gap-2 flex-wrap">
+          <span>改由</span>
+          <select v-model="cnySwapTo" class="sched-input" @change="cnySwapBack = ''">
+            <option value="">— 選人 —</option>
+            <option v-for="p in cnyOrder.filter(x => x.id !== cnyPick!.from && x.active)" :key="p.id" :value="p.id">{{ p.name }}（{{ p.unit || "外單位" }}）</option>
+          </select>
+          <template v-if="cnySwapMode === 'swap' && cnySwapTo">
+            <span>，{{ name(cnySwapTo) }} 的</span>
+            <select v-model="cnySwapBack" class="sched-input">
+              <option value="">— 選班 —</option>
+              <option v-for="o in cnyBackOptions" :key="o.key" :value="o.key">{{ o.label }}</option>
+            </select>
+            <span>換給 {{ name(cnyPick.from) }}</span>
+            <span v-if="!cnyBackOptions.length" class="text-danger">對方今年沒有春節班，只能「給別人上」</span>
+          </template>
+        </div>
+        <input v-model="cnySwapNote" placeholder="備註（選填）" class="sched-input w-full" />
+        <div class="flex gap-2">
+          <button class="px-3 py-1 border border-hairline rounded hover:bg-elevated" :disabled="busy" @click="cnyPick = null">取消</button>
+          <button class="px-3 py-1 rounded bg-accent text-white disabled:opacity-40" :disabled="busy || !cnySwapTo || (cnySwapMode === 'swap' && !cnySwapBack)" @click="confirmCnySwap">確定</button>
+        </div>
+      </div>
+      <div v-if="cnySwapGroups.length" class="space-y-1 max-w-2xl">
+        <div class="text-fg-secondary">春節換班紀錄</div>
+        <div v-for="g in cnySwapGroups" :key="g.group" class="flex items-center gap-2">
+          <span :class="g.active ? '' : 'line-through text-muted'">{{ g.text }}</span>
+          <span v-if="g.note" class="text-muted">（{{ g.note }}）</span>
+          <span v-if="!g.active" class="text-danger">已失效（輪序改過）</span>
+          <button v-if="isSuper" class="ml-auto px-2 py-0.5 border border-hairline rounded hover:bg-elevated" :disabled="busy" @click="cancelCnySwap(g)">取消</button>
+        </div>
+      </div>
     </section>
 
     <!-- 8-4 -->

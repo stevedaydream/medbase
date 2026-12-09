@@ -223,9 +223,23 @@ export interface CnyDoc {
    * 之後從他的下一位往下接。舊文件沒有此欄
    */
   join?: Record<string, CnyJoin>;
-  log: { date: string; D: string | null; N: string | null }[];
+  /** 換班（super 設定）：某天某班改由別人上。互換＝同一 group 的兩筆。輪序本身不受影響。舊文件沒有此欄 */
+  swaps?: CnySwap[];
+  /** orig：換班前輪序排的人（有換班的那一格才有） */
+  log: { date: string; D: string | null; N: string | null; orig?: { D?: string | null; N?: string | null } }[];
 }
 export interface CnyJoin { year: string; lead: boolean }
+export interface CnySwap {
+  id: string;
+  group: string;          // 同一次操作（互換的兩筆同 group），取消時一起還原
+  date: string;
+  code: "D" | "N";
+  from: string;           // 輪序原本排的人
+  to: string;             // 改由誰上
+  at: string;
+  by: string;
+  note?: string;
+}
 
 /** 操作紀錄：每月一份（log:YYYYMM），全域設定類存 log:global */
 export interface LogEntry {

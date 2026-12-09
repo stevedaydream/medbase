@@ -373,7 +373,18 @@ function recomputeCny(cny, people, h) {
     lastD[year] = prevD;
     lastN[year] = endN;
   }
-  return { ...cny, lastD, lastN, log };
+  return { ...cny, lastD, lastN, log: applyCnySwaps(log, cny.swaps ?? []) };
+}
+function applyCnySwaps(log, swaps) {
+  const out = log.map((e) => ({ date: e.date, D: e.orig?.D !== void 0 ? e.orig.D : e.D, N: e.orig?.N !== void 0 ? e.orig.N : e.N }));
+  const byDate = new Map(out.map((e) => [e.date, e]));
+  for (const s of [...swaps].sort((a, b) => a.at.localeCompare(b.at))) {
+    const e = byDate.get(s.date);
+    if (!e || e[s.code] !== s.from) continue;
+    e.orig = { ...e.orig ?? {}, [s.code]: s.from };
+    e[s.code] = s.to;
+  }
+  return out;
 }
 function cnyAssigns(ym, cny) {
   const out = [];

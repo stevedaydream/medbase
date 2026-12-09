@@ -913,12 +913,15 @@ function _schMobileView(person, key, doc, src) {
     const ids = {};
     order.forEach(id => { ids[id] = 1; });
     (c.log || []).forEach(e => { if (e.D) ids[e.D] = 1; if (e.N) ids[e.N] = 1; });
+    // 換班紀錄（只給日期、班別、誰換給誰、備註）
+    const swaps = (c.swaps || []).map(s => ({ id: s.id, group: s.group, date: s.date, code: s.code, from: s.from, to: s.to, at: s.at, note: s.note || '' }));
+    swaps.forEach(s => { ids[s.from] = 1; ids[s.to] = 1; });
     const names = {};
     Object.keys(ids).forEach(id => {
       const p = has[id];
       if (p) names[id] = { name: p.name, unit: p.unit || '', active: !!p.active, exemptCny: !!p.exemptCny };
     });
-    return { version: doc.version, json: JSON.stringify({ order: order, join: c.join || {}, log: c.log || [], lastD: c.lastD || {}, names: names }) };
+    return { version: doc.version, json: JSON.stringify({ order: order, join: c.join || {}, log: c.log || [], lastD: c.lastD || {}, names: names, swaps: swaps }) };
   }
   if (key === 'people') {
     const list = JSON.parse(doc.json).filter(p => person && _schPersonGroup(p) === person.group)

@@ -1,9 +1,10 @@
 /**
- * 春節獨立輪序的編輯工具（純函式）：貼上名單、新人加入、上下移動。
+ * 春節獨立輪序的編輯工具（純函式）：貼上名單、新人加入、上下移動、換班。
  * 輪序規則本身在 engine/rotation.ts recomputeCny。
  */
-import type { CnyDoc, CnyJoin, Person } from "./types";
-import { cnyOrderIds } from "./engine/rotation";
+import type { CnyDoc, CnyJoin, CnySwap, Person } from "./types";
+import { newId } from "./types";
+import { cnyOrderIds, applyCnySwaps } from "./engine/rotation";
 
 const norm = (s: string) => s.replace(/\s+/g, "");
 
@@ -59,3 +60,51 @@ export function nextCnyYear(cnyRanges: { from: string }[], today: string): strin
   const r = [...cnyRanges].sort((a, b) => a.from.localeCompare(b.from)).find(x => x.from >= today);
   return r ? r.from.slice(0, 4) : String(Number(today.slice(0, 4)) + 1);
 }
+
+// ── 換班（super）──────────────────────────────────────────────────────
+export interface CnySwapCell { date: string; code: "D" | "N"; from: string; to: string }
+
+/**
+ * 加一組換班：給別人上＝一格；互換＝兩格（各給對方）。依目前輪值表檢查：那格要是 from、
+ * 換完同一天 D 與 N 不能同一人。回傳的 log 已套用，不必等重算就能顯示。
+ */
+export function addCnySwap(cny: CnyDoc, cells: CnySwapCell[], by: string, now: string, note = ""): CnyDoc {
+  if (!cells.length) throw new Error("沒有要換的班");
+  const byDate = new Map(cny.log.map(e => [e.date, e]));
+  for (const c of cells) {
+    if (c.from === c.to) throw new Error("不能換給同一個人");
+    if (byDate.get(c.date)?.[c.code] !== c.from) throw new Error(`${md(c.date)} 的 ${c.code} 不是這個人，請重新整理後再試`);
+  }
+  const group = newId();
+  const swaps: CnySwap[] = [
+    ...(cny.swaps ?? []),
+    ...cells.map(c => ({ id: newId(), group, ...c, at: now, by, ...(note ? { note } : {}) })),
+  ];
+  const log = applyCnySwaps(cny.log, swaps);
+  for (const e of log) if (e.D && e.D === e.N) throw new Error(`${md(e.date)} 會變成同一個人上 D 和 N`);
+  return { ...cny, swaps, log };
+}
+
+/** 取消一組換班（互換的兩筆一起還原） */
+export function removeCnySwap(cny: CnyDoc, group: string): CnyDoc {
+  const swaps = (cny.swaps ?? []).filter(s => s.group !== group);
+  return { ...cny, swaps, log: applyCnySwaps(cny.log, swaps) };
+}
+
+/** 換班目前是否生效（輪序改過、那格已不是 from 時失效） */
+export function cnySwapActive(cny: CnyDoc, s: CnySwap): boolean {
+  const e = cny.log.find(x => x.date === s.date);
+  return !!e && e[s.code] === s.to && e.orig?.[s.code] === s.from;
+}
+
+/** 換班通知文字：給接班的人與原本的人 */
+export function cnySwapNotices(cells: CnySwapCell[], name: (id: string) => string): { personId: string; text: string }[] {
+  const out: { personId: string; text: string }[] = [];
+  for (const c of cells) {
+    out.push({ personId: c.to, text: `過年 ${md(c.date)} 的 ${c.code} 改由你上（原 ${name(c.from)}）` });
+    out.push({ personId: c.from, text: `過年 ${md(c.date)} 的 ${c.code} 已改由 ${name(c.to)} 上` });
+  }
+  return out;
+}
+
+const md = (d: string) => `${Number(d.slice(5, 7))}/${Number(d.slice(8))}`;

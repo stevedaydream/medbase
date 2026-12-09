@@ -4,7 +4,7 @@
  */
 import { isNewOn, isNewAllMonth } from "../types";
 import type {
-  RosterEntry, HolidayDoc, HolidayDutyDoc, WeekendPointers, Person, Duty84Doc, Duty84Entry, CnyDoc,
+  RosterEntry, HolidayDoc, HolidayDutyDoc, WeekendPointers, Person, Duty84Doc, Duty84Entry, CnyDoc, CnySwap,
 } from "../types";
 import { daysIn, dateStr, dowOf, isHoliday, inCny, addDays, isRestDay, ymOfDate, dayOfDate, cnyDutyRanges } from "../calendar";
 
@@ -260,7 +260,21 @@ export function recomputeCny(cny: CnyDoc, people: Person[], h: HolidayDoc): CnyD
     lastD[year] = prevD;
     lastN[year] = endN;
   }
-  return { ...cny, lastD, lastN, log };
+  // 換班最後才套：輪序（lastD／lastN）照原本的人往下接
+  return { ...cny, lastD, lastN, log: applyCnySwaps(log, cny.swaps ?? []) };
+}
+
+/** 套用春節換班：那格目前仍是 from 才換成 to（輪序變動後對不上的換班自動失效），orig 記原本的人 */
+export function applyCnySwaps(log: CnyDoc["log"], swaps: CnySwap[]): CnyDoc["log"] {
+  const out = log.map(e => ({ date: e.date, D: e.orig?.D !== undefined ? e.orig.D : e.D, N: e.orig?.N !== undefined ? e.orig.N : e.N } as CnyDoc["log"][number]));
+  const byDate = new Map(out.map(e => [e.date, e]));
+  for (const s of [...swaps].sort((a, b) => a.at.localeCompare(b.at))) {
+    const e = byDate.get(s.date);
+    if (!e || e[s.code] !== s.from) continue;
+    e.orig = { ...(e.orig ?? {}), [s.code]: s.from };
+    e[s.code] = s.to;
+  }
+  return out;
 }
 
 export function cnyAssigns(ym: string, cny: CnyDoc): Assign[] {

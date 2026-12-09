@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { parseCnyOrderText, addCnyNewcomer, moveCny, removeCny, nextCnyYear } from "./cnyOrder";
+import { parseCnyOrderText, addCnyNewcomer, moveCny, removeCny, nextCnyYear, addCnySwap, removeCnySwap, cnySwapActive, cnySwapNotices } from "./cnyOrder";
 import { recomputeCny, duty84Dates } from "./engine/rotation";
 import { emptyHolidays, inCny } from "./calendar";
 import type { Person } from "./types";
@@ -105,5 +105,62 @@ describe("春節獨立輪序", () => {
     expect(removeCny(c, ps, "c")).toMatchObject({ order: ["a", "b"], join: {} });
     expect(nextCnyYear([{ from: "2027-02-03" }], "2026-12-09")).toBe("2027");
     expect(nextCnyYear([{ from: "2026-02-14" }], "2026-12-09")).toBe("2027");
+  });
+});
+
+describe("過年換班（super）", () => {
+  const four = people.slice(0, 4);
+  const base = () => {
+    const h = emptyHolidays();
+    h.cny.push({ from: "2027-02-03", to: "2027-02-05" });
+    // D: p2 p3 p4；N: p4(第一天＝最後一天 D) p2 p3
+    return { h, cny: recomputeCny({ lastD: { "2026": "p1" }, log: [], order: ["p1", "p2", "p3", "p4"] }, four, h) };
+  };
+
+  it("給別人上：那格改人、記原本的人；重算後仍保留，輪序照原本往下接", () => {
+    const { h, cny } = base();
+    expect(cny.log.map(e => `${e.D}/${e.N}`)).toEqual(["p2/p4", "p3/p2", "p4/p3"]);
+    const c1 = addCnySwap(cny, [{ date: "2027-02-04", code: "D", from: "p3", to: "p1" }], "super", "t1");
+    expect(c1.log[1]).toEqual({ date: "2027-02-04", D: "p1", N: "p2", orig: { D: "p3" } });
+    const r = recomputeCny(c1, four, h);
+    expect(r.log[1].D).toBe("p1");
+    expect(r.lastD["2027"]).toBe("p4");
+    expect(cnySwapActive(r, r.swaps![0])).toBe(true);
+  });
+
+  it("互換：兩格各給對方，取消時一起還原", () => {
+    const { cny } = base();
+    const c1 = addCnySwap(cny, [
+      { date: "2027-02-03", code: "D", from: "p2", to: "p3" },
+      { date: "2027-02-05", code: "N", from: "p3", to: "p2" },
+    ], "super", "t1");
+    expect(c1.log.map(e => `${e.D}/${e.N}`)).toEqual(["p3/p4", "p3/p2", "p4/p2"]);
+    const c2 = removeCnySwap(c1, c1.swaps![0].group);
+    expect(c2.swaps).toEqual([]);
+    expect(c2.log.map(e => `${e.D}/${e.N}`)).toEqual(["p2/p4", "p3/p2", "p4/p3"]);
+    expect(c2.log.every(e => !e.orig)).toBe(true);
+  });
+
+  it("擋下：那格不是 from、給同一人、同一天 D 和 N 同一人", () => {
+    const { cny } = base();
+    expect(() => addCnySwap(cny, [{ date: "2027-02-03", code: "D", from: "p3", to: "p1" }], "s", "t")).toThrow("不是這個人");
+    expect(() => addCnySwap(cny, [{ date: "2027-02-03", code: "D", from: "p2", to: "p2" }], "s", "t")).toThrow("同一個人");
+    expect(() => addCnySwap(cny, [{ date: "2027-02-03", code: "D", from: "p2", to: "p4" }], "s", "t")).toThrow("D 和 N");
+  });
+
+  it("輪序改過、那格已不是原本的人：換班失效不套用", () => {
+    const { h, cny } = base();
+    const c1 = addCnySwap(cny, [{ date: "2027-02-04", code: "D", from: "p3", to: "p1" }], "s", "t");
+    const r = recomputeCny({ ...c1, lastD: { "2026": "p2" } }, four, h); // D 改成 p3 p4 p1
+    expect(r.log[1].D).toBe("p4");
+    expect(cnySwapActive(r, r.swaps![0])).toBe(false);
+  });
+
+  it("通知：接班的人與原本的人各一則", () => {
+    const n = cnySwapNotices([{ date: "2027-02-04", code: "N", from: "p3", to: "p1" }], id => id.toUpperCase());
+    expect(n).toEqual([
+      { personId: "p1", text: "過年 2/4 的 N 改由你上（原 P3）" },
+      { personId: "p3", text: "過年 2/4 的 N 已改由 P1 上" },
+    ]);
   });
 });

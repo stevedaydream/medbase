@@ -73,6 +73,12 @@ describe("GAS 手機身分與讀取權限", () => {
     d.cny = doc({ lastD: {}, log: [] });
     const c2 = JSON.parse((g._schMobileView(me, "cny", d.cny, d) as { json: string }).json);
     expect(c2.order).toEqual(["e1", "s1", "x1", "o1"]);
+    // 換班紀錄：附上，換班雙方的姓名也有
+    d.cny = doc({ lastD: {}, order: ["e1"], log: [{ date: "2027-02-03", D: "o1", N: "e1", orig: { D: "s1" } }],
+      swaps: [{ id: "w1", group: "g1", date: "2027-02-03", code: "D", from: "s1", to: "o1", at: "t", by: "super", note: "家裡有事" }] });
+    const c3 = JSON.parse((g._schMobileView(me, "cny", d.cny, d) as { json: string }).json);
+    expect(c3.swaps).toEqual([{ id: "w1", group: "g1", date: "2027-02-03", code: "D", from: "s1", to: "o1", at: "t", note: "家裡有事" }]);
+    expect(Object.keys(c3.names).sort()).toEqual(["e1", "o1", "s1"]);
   });
 });
 
