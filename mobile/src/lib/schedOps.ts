@@ -1,13 +1,13 @@
 import { gas } from './api'
-import { sched, doc, writeLocalDoc, syncSchedDocs, isStaff } from './sched'
+import { sched, doc, writeLocalDoc, syncSchedDocs, isStaff, setActiveGroup } from './sched'
 import {
   opStartMonth, opPublish, opRevert, opCreateSwap, opDeleteSwap, opSettleDebt, opEditCells, lockDecision,
-  opAddPrefillSwap, opRemovePrefillSwap, opReopen, reopenLoss as sharedReopenLoss, opEnsureMonths, withStaleEsts, isEmptyPatch,
+  opAddPrefillSwap, opRemovePrefillSwap, opReopen, reopenLoss as sharedReopenLoss, opEnsureMonths, withStaleEsts, isEmptyPatch, opRecompute,
   type OpsState, type OpPatch, type CellEdit,
 } from '@shared/sched/ops'
 import {
   DEFAULT_SHIFTS, DEFAULT_QUOTA_ITEMS, DEFAULT_RULES, clone,
-  type MonthDoc, type PrebookDoc, type EstDoc, type LockInfo, type NoticeItem, type LogDoc,
+  type MonthDoc, type PrebookDoc, type EstDoc, type LockInfo, type NoticeItem, type LogDoc, type CnyDoc,
 } from '@shared/sched/types'
 import { stripSharedRota } from '@shared/sched/groups'
 
@@ -181,3 +181,36 @@ export async function autoEnsureMonths(): Promise<void> {
     ensuring = false
   }
 }
+
+/**
+ * 春節輪序（super，全院共用）：存回 cny 後，逐一切到每個群組重算預填（同桌機「月份與輪值」改輪序），最後切回原群組。
+ * fromYm：受影響的第一個月（下一次春節所在月份）；早於各群組第一個開放月份時從開放月份算起
+ */
+export async function saveCny(next: CnyDoc, reason: string, fromYm: string | null): Promise<{ notices: number }> {
+  requireOnline()
+  if (sched.me?.role !== 'super') throw new Error('只有 super 可以修改春節輪序')
+  await writeLocalDoc('cny', next)
+  await applyPatch({ months: [], prebooks: [], notices: [], ests: [], warnings: [], logs: [{ scope: 'global', action: '輪值設定', detail: reason, actor: actor() }] })
+  await syncSchedDocs()
+  const home = sched.group
+  const groups = sched.groups.length ? sched.groups.map(g => g.id) : [home]
+  let notices = 0
+  try {
+    for (const g of [home, ...groups.filter(x => x !== home)]) {
+      await setActiveGroup(g)
+      const s = snapshot()
+      const open = Object.keys(s.months).sort().find(ym => s.months[ym].status === 'open') ?? null
+      const from = [fromYm, open].filter((x): x is string => !!x).sort().pop()
+      if (!open || !from) continue
+      const p = opRecompute(s, from, g === home ? reason : `${reason}（${home} 帶動）`, now())
+      if (isEmptyPatch(p)) continue
+      await applyPatch(p)
+      await syncSchedDocs()
+      notices += p.notices.length
+    }
+  } finally {
+    await setActiveGroup(home)
+  }
+  return { notices }
+}
+

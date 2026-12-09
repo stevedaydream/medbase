@@ -1,14 +1,18 @@
 <script setup lang="ts">
 import { ref, computed, watch } from 'vue'
 import { sched, doc } from '../lib/sched'
-import { addDays, dowOfDate, isCnyNormal } from '@shared/sched/calendar'
+import { saveCny } from '../lib/schedOps'
+import { toast } from '../lib/ui'
+import { parseCnyOrderText, addCnyNewcomer, nextCnyYear } from '@shared/sched/cnyOrder'
+import { addDays, dowOfDate, isCnyNormal, ymOfDate } from '@shared/sched/calendar'
 import { holidayShort } from '@shared/sched/holidayLabel'
 import { cnyOrderIds } from '@shared/sched/engine/rotation'
 import type { CnyDoc, HolidayDoc, Person } from '@shared/sched/types'
 
 /**
- * 過年輪值（全外科，唯讀）：仿紙本輪值表，人員依春節輪序由上到下、每天一欄標 D／N。
+ * 過年輪值（全外科）：仿紙本輪值表，人員依春節輪序由上到下、每天一欄標 D／N。
  * 員工收到的 cny 由 GAS 附上輪序與姓名（員工的 people 只有自己群組）；排班者用完整 people 自己算。
+ * super 可貼上名單、加入新人、設定去年最後一天白八（存回後重算各群組預填，同桌機「月份與輪值」）。
  */
 type Info = { name: string; unit: string; active: boolean; exemptCny: boolean }
 type MobileCny = CnyDoc & { names?: Record<string, Info> }
@@ -62,6 +66,46 @@ function note(id: string): string {
   if (j && j.year === year.value) return `${j.year} 起值班${j.lead ? '・第一個輪' : ''}`
   return ''
 }
+
+// ── super 編輯 ──
+const isSuper = computed(() => sched.me?.role === 'super')
+const editing = ref(false)
+const busy = ref(false)
+const paste = ref('')
+const prevYear = computed(() => String(Number(year.value) - 1))
+const newYear = ref(nextCnyYear(holidays.value.cny, todayStr))
+/** 尚未加入獨立輪序的在職、非免輪人員 */
+const outside = computed(() => {
+  if (!cny.value.order) return []
+  const inOrder = new Set(cny.value.order)
+  return [...people.value].sort((a, b) => a.order - b.order).filter(p => p.active && !p.exemptCny && !inOrder.has(p.id))
+})
+/** 受影響的第一個月：今天之後最近一次春節所在月份 */
+const fromYm = () => { const r = ranges.value.find(x => x.to >= todayStr); return r ? ymOfDate(r.from) : null }
+async function save(next: CnyDoc, reason: string) {
+  busy.value = true
+  try {
+    const r = await saveCny(next, reason, fromYm())
+    toast(r.notices ? `已更新並重算預填，覆蓋 ${r.notices} 筆預班（已通知）` : '已更新並重算預填')
+    return true
+  } catch (e) {
+    toast(`更新失敗：${(e as Error).message}`)
+    return false
+  } finally {
+    busy.value = false
+  }
+}
+async function applyPaste() {
+  const r = parseCnyOrderText(paste.value, people.value)
+  if (!r.order.length) { toast('沒有比對到任何人員'); return }
+  if (r.unknown.length && !confirm(`以下名字在人員名單找不到，會略過：\n${r.unknown.join('、')}\n\n仍要套用？`)) return
+  if (await save({ ...cny.value, order: r.order, join: r.join }, `春節輪序改為貼上的名單（${r.order.length} 人，手機）`)) paste.value = ''
+}
+const addNew = (id: string, mode: 'bottom' | 'lead') => save(addCnyNewcomer(cny.value, people.value, id, newYear.value, mode),
+  `春節輪序加入新人 ${info.value[id]?.name ?? id}（${newYear.value} 起，${mode === 'lead' ? '第一個輪' : '排最下面'}）`)
+function setLastD(id: string) {
+  void save({ ...cny.value, lastD: { ...cny.value.lastD, [prevYear.value]: id || null } }, `春節輪序起點調整（${prevYear.value} 最後一天白八）`)
+}
 </script>
 
 <template>
@@ -86,6 +130,44 @@ function note(id: string): string {
           </span>
         </div>
         <div v-else class="text-fg-secondary">{{ inOrder ? `今年沒有輪到${note(me) ? `（${note(me)}）` : ''}` : '不在過年輪序中' }}</div>
+      </div>
+
+      <!-- super：編輯輪序 -->
+      <div v-if="isSuper" class="mx-4 mt-3">
+        <button class="w-full h-10 rounded-xl border border-hairline bg-surface text-sm font-bold text-accent" @click="editing = !editing">
+          {{ editing ? '收起編輯' : '編輯過年輪序' }}
+        </button>
+        <div v-if="editing" class="mt-2 p-4 rounded-2xl bg-surface border border-hairline text-sm space-y-4">
+          <div class="space-y-2">
+            <div class="font-bold">貼上名單</div>
+            <p class="text-xs text-muted">每行一人，由上到下就是輪序；可帶序號。名字後加「(2028需值班)」表示 2028 年起才值班、那年第一天由他起輪。套用後全院各群組會重新預填。</p>
+            <textarea v-model="paste" rows="8" class="w-full p-3 rounded-xl bg-sunken border border-hairline text-base"
+              placeholder="1 王小明&#10;2 陳小華 (2028需值班)&#10;3 林小美"></textarea>
+            <button class="w-full h-10 rounded-xl bg-accent text-white font-bold disabled:opacity-40" :disabled="busy || !paste.trim()" @click="applyPaste">
+              {{ busy ? '更新中…' : '套用名單' }}
+            </button>
+          </div>
+          <div class="space-y-1">
+            <div class="font-bold">{{ prevYear }} 年春節最後一天白八</div>
+            <p class="text-xs text-muted">{{ year }} 年 D 從這個人的下一位接（新人起輪的那年除外），第一天 N＝這個人</p>
+            <select class="w-full h-10 px-2 rounded-xl bg-sunken border border-hairline text-base" :disabled="busy"
+              :value="cny.lastD[prevYear] ?? ''" @change="setLastD(($event.target as HTMLSelectElement).value)">
+              <option value="">—</option>
+              <option v-for="id in order" :key="id" :value="id">{{ info[id]?.name ?? id }}</option>
+            </select>
+          </div>
+          <div v-if="outside.length" class="space-y-2">
+            <div class="font-bold">尚未加入輪序（{{ outside.length }} 人）</div>
+            <label class="flex items-center gap-2 text-xs text-muted">從
+              <input v-model="newYear" inputmode="numeric" maxlength="4" class="w-16 h-8 px-2 rounded-lg bg-sunken border border-hairline text-base text-fg" />
+              年春節開始值班</label>
+            <div v-for="p in outside" :key="p.id" class="flex items-center gap-2">
+              <span class="flex-1 truncate">{{ p.name }}<span class="text-muted">（{{ p.unit || '外單位' }}）</span></span>
+              <button class="h-8 px-2 rounded-lg border border-hairline text-xs disabled:opacity-40" :disabled="busy || !/^\d{4}$/.test(newYear)" @click="addNew(p.id, 'bottom')">排最下面</button>
+              <button class="h-8 px-2 rounded-lg border border-hairline text-xs disabled:opacity-40" :disabled="busy || !/^\d{4}$/.test(newYear)" @click="addNew(p.id, 'lead')">{{ newYear }} 第一個輪</button>
+            </div>
+          </div>
+        </div>
       </div>
 
       <!-- 輪值表 -->
@@ -114,7 +196,7 @@ function note(id: string): string {
           </tbody>
         </table>
       </div>
-      <p class="px-4 mt-2 text-xs text-muted">表上的班會自動預填進每個人的班表（灰底🔒）。輪序與新人設定由 super 在桌機「月份與輪值」維護。</p>
+      <p class="px-4 mt-2 text-xs text-muted">表上的班會自動預填進每個人的班表（灰底🔒）。輪序與新人設定由 super 維護（手機「編輯過年輪序」或桌機「月份與輪值」）。</p>
     </template>
   </section>
 </template>
