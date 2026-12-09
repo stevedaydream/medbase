@@ -1,5 +1,5 @@
 import type { HolidayDoc } from "./types";
-import { inCny, isCnyNormal } from "./calendar";
+import { addDays, inCny, isCnyNormal } from "./calendar";
 
 /** 國定假日簡寫（月曆格子放不下全名）；不在表內的取前 2 個字 */
 export const HOLIDAY_SHORT: Record<string, string> = {
@@ -37,4 +37,23 @@ export function dayMark(h: HolidayDoc, date: string): DayMark | null {
   if (inCny(h, date)) return { label: "春節", red: true };
   if (h.workdays.includes(date)) return { label: "補班", red: false };
   return null;
+}
+
+const CN_NUM = ["", "一", "二", "三", "四", "五", "六", "七", "八", "九", "十"];
+
+/**
+ * 春節期間某天的農曆稱呼：以假日表的「除夕」為準往後推初一、初二…，前一天是小年夜。
+ * 找不到除夕（假日表沒匯入）或更早的日子就回到一般假日簡寫。
+ */
+export function cnyDayLabel(h: HolidayDoc, date: string): string {
+  for (let n = -1; n <= 20; n++) {
+    const eve = addDays(date, -n); // date＝除夕＋n
+    if (!(h.days[eve] ?? "").includes("除夕")) continue;
+    if (n === -1) return "小年夜";
+    if (n === 0) return "除夕";
+    if (n <= 10) return `初${CN_NUM[n]}`;
+    return `${n === 20 ? "二十" : `十${CN_NUM[n - 10]}`}`;
+  }
+  const name = h.days[date];
+  return name ? holidayShort(name) : "";
 }

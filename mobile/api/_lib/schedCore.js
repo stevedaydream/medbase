@@ -116,7 +116,11 @@ function isHoliday(h, date) {
   return date in h.days && !isCnyNormal(h, date);
 }
 function inCnyRange(h, date) {
-  return h.cny.some((r) => date >= r.from && date <= r.to);
+  return cnyDutyRanges(h).some((r) => date >= r.from && date <= r.to);
+}
+function cnyDutyRanges(h) {
+  const n = Math.max(0, Math.trunc(h.cnyCloseDays ?? 0));
+  return [...h.cny].sort((a, b) => a.from.localeCompare(b.from)).map((r) => ({ from: addDays(r.from, -n), to: addDays(r.to, -n), year: r.from.slice(0, 4) }));
 }
 function dayTypeOf(ym, day, h) {
   const ds = dateStr(ym, day);
@@ -329,8 +333,8 @@ function recomputeCny(cny, people, h) {
   const lastD = { ...cny.lastD };
   const lastN = { ...cny.lastN ?? {} };
   const log = [];
-  for (const r of [...h.cny].sort((a, b) => a.from.localeCompare(b.from))) {
-    const year = r.from.slice(0, 4);
+  for (const r of cnyDutyRanges(h)) {
+    const year = r.year;
     const py = String(Number(year) - 1);
     const ok = okIn(year);
     const leads = ids.filter((id) => join[id]?.lead && join[id].year === year && ok(id));

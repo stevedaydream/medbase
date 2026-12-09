@@ -7,7 +7,7 @@ import {
 } from '@shared/sched/ops'
 import {
   DEFAULT_SHIFTS, DEFAULT_QUOTA_ITEMS, DEFAULT_RULES, clone,
-  type MonthDoc, type PrebookDoc, type EstDoc, type LockInfo, type NoticeItem, type LogDoc, type CnyDoc,
+  type MonthDoc, type PrebookDoc, type EstDoc, type LockInfo, type NoticeItem, type LogDoc, type CnyDoc, type HolidayDoc,
 } from '@shared/sched/types'
 import { stripSharedRota } from '@shared/sched/groups'
 
@@ -186,10 +186,11 @@ export async function autoEnsureMonths(): Promise<void> {
  * 春節輪序（super，全院共用）：存回 cny 後，逐一切到每個群組重算預填（同桌機「月份與輪值」改輪序），最後切回原群組。
  * fromYm：受影響的第一個月（下一次春節所在月份）；早於各群組第一個開放月份時從開放月份算起
  */
-export async function saveCny(next: CnyDoc, reason: string, fromYm: string | null): Promise<{ notices: number }> {
+export async function saveCny(next: CnyDoc | null, reason: string, fromYm: string | null, holidays?: HolidayDoc): Promise<{ notices: number }> {
   requireOnline()
   if (sched.me?.role !== 'super') throw new Error('只有 super 可以修改春節輪序')
-  await writeLocalDoc('cny', next)
+  if (next) await writeLocalDoc('cny', next)
+  if (holidays) await writeLocalDoc('holidays', holidays)
   await applyPatch({ months: [], prebooks: [], notices: [], ests: [], warnings: [], logs: [{ scope: 'global', action: '輪值設定', detail: reason, actor: actor() }] })
   await syncSchedDocs()
   const home = sched.group

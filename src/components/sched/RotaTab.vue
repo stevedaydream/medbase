@@ -1,10 +1,10 @@
 <script setup lang="ts">
-import { ref, computed } from "vue";
+import { ref, computed, watch } from "vue";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import {
   useSchedStore, saveGlobal, recompute, sortedYms, personById, firstOpenYm, appendLog, actorName, groupPeople, createFirstMonth,
 } from "@/composables/useSchedStore";
-import { ymOfDate, WEEKDAY_LABEL, dowOfDate, addDays } from "@/shared/sched/calendar";
+import { ymOfDate, WEEKDAY_LABEL, dowOfDate, addDays, cnyDutyRanges, inCnyRange } from "@/shared/sched/calendar";
 import type { Duty84Entry, CnyDoc } from "@/shared/sched/types";
 import { cnyOrderIds } from "@/shared/sched/engine/rotation";
 import { parseCnyOrderText, addCnyNewcomer, moveCny, removeCny as removeFromCny, nextCnyYear } from "@/shared/sched/cnyOrder";
@@ -173,7 +173,7 @@ async function setDuty(date: string, code: "D" | "N", id: string) {
   await saveGlobal("holidayDuty");
   await run(ymOfDate(date), `國定假日抽籤結果變更（${date}）`, false);
 }
-const inCnyDate = (d: string) => store.holidays.cny.some(r => d >= r.from && d <= r.to);
+const inCnyDate = (d: string) => inCnyRange(store.holidays, d);
 const isNormalDay = (d: string) => !!store.holidays.cnyNormal?.includes(d);
 
 // ── 8-4 ─────────────────────────────────────────────────────
@@ -193,7 +193,7 @@ async function remove84Date(e: Duty84Entry) {
 async function setInclude84Cny(on: boolean) {
   store.duty84.includeCny = on;
   await saveGlobal("duty84");
-  const first = [...store.holidays.cny].sort((a, b) => a.from.localeCompare(b.from)).find(r => r.to >= new Date().toISOString().slice(0, 10));
+  const first = cnyDutyRanges(store.holidays).find(r => r.to >= new Date().toISOString().slice(0, 10));
   await run(first ? ymOfDate(first.from) : null, on ? "8-4 計入春節" : "8-4 不計入春節");
 }
 const new84 = ref("");
@@ -215,11 +215,11 @@ async function setLast(kind: "D" | "N", y: string, id: string) {
   if (kind === "D") store.cny.lastD[y] = id || null;
   else (store.cny.lastN ??= {})[y] = id || null;
   await saveGlobal("cny");
-  const next = store.holidays.cny.find(r => r.from.startsWith(String(Number(y) + 1)));
+  const next = cnyDutyRanges(store.holidays).find(r => r.year === String(Number(y) + 1));
   await run(next ? ymOfDate(next.from) : null, `春節輪序起點調整（上次${kind === "D" ? "白八" : "夜八"}）`);
 }
 /** 春節區間每一天（含指定為一般日的） */
-const cnyDays = computed(() => store.holidays.cny.flatMap(r => {
+const cnyDays = computed(() => cnyDutyRanges(store.holidays).flatMap(r => {
   const out: string[] = [];
   for (let d = r.from; d <= r.to; d = addDays(d, 1)) out.push(d);
   return out;
@@ -247,9 +247,23 @@ const joinOf = (id: string) => store.cny.join?.[id];
 async function saveCny(next: CnyDoc, reason: string) {
   store.cny = next;
   await saveGlobal("cny");
-  const first = [...store.holidays.cny].sort((a, b) => a.from.localeCompare(b.from))
-    .find(r => r.to >= new Date().toISOString().slice(0, 10));
+  const first = cnyDutyRanges(store.holidays).find(r => r.to >= new Date().toISOString().slice(0, 10));
   await run(first ? ymOfDate(first.from) : null, reason);
+}
+/** 關病房：放假前幾天開始春節輪值（整段提前） */
+const closeDays = ref(store.holidays.cnyCloseDays ?? 0);
+watch(() => store.holidays.cnyCloseDays, v => { closeDays.value = v ?? 0; });
+async function saveCloseDays() {
+  const n = Math.max(0, Math.min(7, Math.trunc(Number(closeDays.value) || 0)));
+  closeDays.value = n;
+  if (n === (store.holidays.cnyCloseDays ?? 0)) return;
+  const old = store.holidays.cnyCloseDays ?? 0;
+  store.holidays.cnyCloseDays = n;
+  await saveGlobal("holidays");
+  // 從較早的那個版本的第一天開始重算（提前可能跨到上個月）
+  const today = new Date().toISOString().slice(0, 10);
+  const r = [...store.holidays.cny].sort((a, b) => a.from.localeCompare(b.from)).find(x => x.to >= today);
+  await run(r ? ymOfDate(addDays(r.from, -Math.max(n, old))) : null, n ? `春節輪值改從關病房算（放假前 ${n} 天）` : "春節輪值改回從放假第一天算");
 }
 const cnyPaste = ref("");
 const showPaste = ref(false);
@@ -402,12 +416,19 @@ async function clearJoin(id: string) {
         醫院有上班的日子可改成「一般日」：不排春節輪值、不算國定假日，平日照常、週末照週末輪序。</p>
       <div class="flex items-center gap-2 flex-wrap">
         <span v-for="(r, i) in store.holidays.cny" :key="r.from" class="px-2 py-0.5 rounded bg-elevated border border-hairline">
-          {{ r.from }} ～ {{ r.to }} <button v-if="isSuper" class="text-muted hover:text-danger ml-1" @click="removeCny(i)">×</button>
+          放假 {{ r.from }} ～ {{ r.to }}<template v-if="store.holidays.cnyCloseDays">，輪值 {{ addDays(r.from, -store.holidays.cnyCloseDays) }} ～ {{ addDays(r.to, -store.holidays.cnyCloseDays) }}</template>
+          <button v-if="isSuper" class="text-muted hover:text-danger ml-1" @click="removeCny(i)">×</button>
         </span>
         <template v-if="isSuper">
           <input v-model="cnyFrom" type="date" class="sched-input" /> ～ <input v-model="cnyTo" type="date" class="sched-input" />
           <button class="px-2 py-1 border border-hairline rounded hover:bg-elevated" :disabled="busy" @click="addCny">新增區間</button>
         </template>
+      </div>
+      <div class="flex items-center gap-2 flex-wrap">
+        <span class="text-fg-secondary">關病房：放假前</span>
+        <input v-model.number="closeDays" type="number" min="0" max="7" class="sched-input w-16" :disabled="!isSuper || busy" @change="saveCloseDays" />
+        <span class="text-fg-secondary">天開始輪值</span>
+        <span class="text-muted">（值班從關病房那天起算，整段提前、天數不變；0＝從放假第一天算）</span>
       </div>
       <div v-for="y in cnyYears" :key="y" class="flex items-center gap-2 flex-wrap">
         <span class="text-fg-secondary">{{ y }} 年春節最後一天</span>

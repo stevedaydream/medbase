@@ -184,6 +184,8 @@ export interface HolidayDoc {
   cny: { from: string; to: string }[]; // 春節輪值區間
   /** 春節區間內醫院照常上班的日子（一般日）：不排春節輪值、不算國定假日。舊文件沒有此欄 */
   cnyNormal?: string[];
+  /** 關病房：放假前幾天關病房、開始春節輪值。春節輪值整段比 cny 放假區間提前這幾天（天數不變）。舊文件沒有此欄＝0 */
+  cnyCloseDays?: number;
 }
 
 /** 國定假日抽籤結果：年 → 日期 → D/N 人員 id */

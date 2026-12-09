@@ -4,8 +4,8 @@ import { sched, doc } from '../lib/sched'
 import { saveCny } from '../lib/schedOps'
 import { toast } from '../lib/ui'
 import { parseCnyOrderText, addCnyNewcomer, nextCnyYear } from '@shared/sched/cnyOrder'
-import { addDays, dowOfDate, isCnyNormal, ymOfDate } from '@shared/sched/calendar'
-import { holidayShort } from '@shared/sched/holidayLabel'
+import { addDays, dowOfDate, isCnyNormal, ymOfDate, cnyDutyRanges } from '@shared/sched/calendar'
+import { cnyDayLabel } from '@shared/sched/holidayLabel'
 import { cnyOrderIds } from '@shared/sched/engine/rotation'
 import type { CnyDoc, HolidayDoc, Person } from '@shared/sched/types'
 
@@ -26,7 +26,9 @@ const info = computed<Record<string, Info>>(() => cny.value.names
   ?? Object.fromEntries(people.value.map(p => [p.id, { name: p.name, unit: p.unit ?? '', active: p.active !== false, exemptCny: !!p.exemptCny }])))
 const order = computed(() => cny.value.names ? (cny.value.order ?? []) : cnyOrderIds(cny.value, people.value))
 
-const ranges = computed(() => [...holidays.value.cny].sort((a, b) => a.from.localeCompare(b.from)))
+/** 實際輪值區間（從關病房那天起算） */
+const ranges = computed(() => cnyDutyRanges(holidays.value))
+const closeDays = computed(() => holidays.value.cnyCloseDays ?? 0)
 const todayStr = new Date().toLocaleDateString('sv-SE')
 const sel = ref<string | null>(null)
 watch(ranges, rs => {
@@ -34,7 +36,7 @@ watch(ranges, rs => {
   sel.value = (rs.find(r => r.to >= todayStr) ?? rs[rs.length - 1])?.from ?? null
 }, { immediate: true })
 const range = computed(() => ranges.value.find(r => r.from === sel.value) ?? null)
-const year = computed(() => range.value?.from.slice(0, 4) ?? '')
+const year = computed(() => range.value?.year ?? '')
 
 const days = computed(() => {
   const r = range.value
@@ -45,7 +47,8 @@ const days = computed(() => {
 })
 const logOf = (d: string) => cny.value.log.find(e => e.date === d)
 const normal = (d: string) => isCnyNormal(holidays.value, d)
-const label = (d: string) => { const n = holidays.value.days[d]; return n ? holidayShort(n) : '' }
+/** 除夕、初一、初二…（依假日表的除夕推算） */
+const label = (d: string) => cnyDayLabel(holidays.value, d)
 const mark = (id: string, d: string) => {
   const e = logOf(d)
   return [e?.D === id ? 'D' : '', e?.N === id ? 'N' : ''].filter(Boolean).join('/')
@@ -82,10 +85,10 @@ const outside = computed(() => {
 })
 /** 受影響的第一個月：今天之後最近一次春節所在月份 */
 const fromYm = () => { const r = ranges.value.find(x => x.to >= todayStr); return r ? ymOfDate(r.from) : null }
-async function save(next: CnyDoc, reason: string) {
+async function save(next: CnyDoc | null, reason: string, from = fromYm(), h?: HolidayDoc) {
   busy.value = true
   try {
-    const r = await saveCny(next, reason, fromYm())
+    const r = await saveCny(next, reason, from, h)
     toast(r.notices ? `已更新並重算預填，覆蓋 ${r.notices} 筆預班（已通知）` : '已更新並重算預填')
     return true
   } catch (e) {
@@ -103,6 +106,14 @@ async function applyPaste() {
 }
 const addNew = (id: string, mode: 'bottom' | 'lead') => save(addCnyNewcomer(cny.value, people.value, id, newYear.value, mode),
   `春節輪序加入新人 ${info.value[id]?.name ?? id}（${newYear.value} 起，${mode === 'lead' ? '第一個輪' : '排最下面'}）`)
+/** 關病房：放假前幾天開始輪值；從新舊兩種算法中較早的那天開始重算 */
+function setCloseDays(v: string) {
+  const n = Math.max(0, Math.min(7, Math.trunc(Number(v) || 0)))
+  if (n === closeDays.value) return
+  const r = holidays.value.cny.slice().sort((a, b) => a.from.localeCompare(b.from)).find(x => x.to >= todayStr)
+  const from = r ? ymOfDate(addDays(r.from, -Math.max(n, closeDays.value))) : null
+  void save(null, n ? `春節輪值改從關病房算（放假前 ${n} 天，手機）` : '春節輪值改回從放假第一天算（手機）', from, { ...holidays.value, cnyCloseDays: n })
+}
 function setLastD(id: string) {
   void save({ ...cny.value, lastD: { ...cny.value.lastD, [prevYear.value]: id || null } }, `春節輪序起點調整（${prevYear.value} 最後一天白八）`)
 }
@@ -119,7 +130,7 @@ function setLastD(id: string) {
       </div>
 
       <h2 class="px-4 font-bold">{{ year }} 年過年輪值表</h2>
-      <p class="px-4 text-xs text-muted">{{ md(range!.from) }}～{{ md(range!.to) }}・病房合併，依過年輪序每天 D、N 各一人</p>
+      <p class="px-4 text-xs text-muted">{{ md(range!.from) }}～{{ md(range!.to) }}{{ closeDays ? `（放假前 ${closeDays} 天關病房起算）` : '' }}・病房合併，依過年輪序每天 D、N 各一人</p>
 
       <!-- 我的過年班 -->
       <div v-if="me" class="mx-4 mt-3 p-4 rounded-2xl bg-surface border border-hairline text-sm">
@@ -146,6 +157,16 @@ function setLastD(id: string) {
             <button class="w-full h-10 rounded-xl bg-accent text-white font-bold disabled:opacity-40" :disabled="busy || !paste.trim()" @click="applyPaste">
               {{ busy ? '更新中…' : '套用名單' }}
             </button>
+          </div>
+          <div class="space-y-1">
+            <div class="font-bold">關病房</div>
+            <p class="text-xs text-muted">值班從關病房那天起算：整段比放假提前這幾天、天數不變。0＝從放假第一天算。</p>
+            <label class="flex items-center gap-2">放假前
+              <select class="h-10 px-2 rounded-xl bg-sunken border border-hairline text-base" :disabled="busy"
+                :value="closeDays" @change="setCloseDays(($event.target as HTMLSelectElement).value)">
+                <option v-for="n in 8" :key="n" :value="n - 1">{{ n - 1 }}</option>
+              </select>
+              天關病房</label>
           </div>
           <div class="space-y-1">
             <div class="font-bold">{{ prevYear }} 年春節最後一天白八</div>
@@ -179,7 +200,8 @@ function setLastD(id: string) {
               <th v-for="d in days" :key="d" class="px-1 py-1 text-center font-normal min-w-11" :class="normal(d) ? 'text-muted' : ''">
                 <div class="font-bold">{{ md(d) }}</div>
                 <div class="text-muted">{{ DOW[dowOfDate(d)] }}</div>
-                <div class="text-danger leading-tight">{{ normal(d) ? '上班' : label(d) }}</div>
+                <div class="leading-tight" :class="normal(d) ? 'text-muted' : 'text-danger font-bold'">{{ label(d) }}</div>
+                <div v-if="normal(d)" class="text-muted leading-tight">上班</div>
               </th>
             </tr>
           </thead>

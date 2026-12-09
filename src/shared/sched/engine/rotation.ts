@@ -6,7 +6,7 @@ import { isNewOn, isNewAllMonth } from "../types";
 import type {
   RosterEntry, HolidayDoc, HolidayDutyDoc, WeekendPointers, Person, Duty84Doc, Duty84Entry, CnyDoc,
 } from "../types";
-import { daysIn, dateStr, dowOf, isHoliday, inCny, addDays, isRestDay, ymOfDate, dayOfDate } from "../calendar";
+import { daysIn, dateStr, dowOf, isHoliday, inCny, addDays, isRestDay, ymOfDate, dayOfDate, cnyDutyRanges } from "../calendar";
 
 export interface Assign { date: string; personId: string; code: string; source: "weekend" | "holiday" | "84" | "cny" }
 
@@ -221,8 +221,8 @@ export function recomputeCny(cny: CnyDoc, people: Person[], h: HolidayDoc): CnyD
   const lastD: Record<string, string | null> = { ...cny.lastD };
   const lastN: Record<string, string | null> = { ...(cny.lastN ?? {}) };
   const log: CnyDoc["log"] = [];
-  for (const r of [...h.cny].sort((a, b) => a.from.localeCompare(b.from))) {
-    const year = r.from.slice(0, 4);
+  for (const r of cnyDutyRanges(h)) {
+    const year = r.year;
     const py = String(Number(year) - 1);
     const ok = okIn(year);
     const leads = ids.filter(id => join[id]?.lead && join[id].year === year && ok(id));

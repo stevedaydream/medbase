@@ -41,7 +41,17 @@ export function isHoliday(h: HolidayDoc, date: string): boolean {
 
 /** 日期落在某個春節輪值區間內（不論是否指定為一般日） */
 export function inCnyRange(h: HolidayDoc, date: string): boolean {
-  return h.cny.some(r => date >= r.from && date <= r.to);
+  return cnyDutyRanges(h).some(r => date >= r.from && date <= r.to);
+}
+
+/**
+ * 春節實際輪值區間：從關病房那天起算。cny 存的是放假區間，有設定 cnyCloseDays 時整段提前那幾天
+ * （例：2027 放假 2/4～2/10、放假前 1 天關病房 → 輪值 2/3～2/9）。year 是該次春節所屬年份。
+ */
+export function cnyDutyRanges(h: HolidayDoc): { from: string; to: string; year: string }[] {
+  const n = Math.max(0, Math.trunc(h.cnyCloseDays ?? 0));
+  return [...h.cny].sort((a, b) => a.from.localeCompare(b.from))
+    .map(r => ({ from: addDays(r.from, -n), to: addDays(r.to, -n), year: r.from.slice(0, 4) }));
 }
 
 /** 國定假日優先；補班日視為平日 */
