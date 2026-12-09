@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { parseCnyOrderText, addCnyNewcomer, moveCny, removeCny, nextCnyYear } from "./cnyOrder";
-import { recomputeCny } from "./engine/rotation";
+import { recomputeCny, duty84Dates } from "./engine/rotation";
 import { emptyHolidays, inCny } from "./calendar";
 import type { Person } from "./types";
 
@@ -58,6 +58,26 @@ describe("春節獨立輪序", () => {
     expect(inCny(h, "2027-02-03")).toBe(true);
     expect(inCny(h, "2027-02-10")).toBe(false);
     expect(r.lastD["2027"]).toBe("p1");
+  });
+
+  it("最後一天白八的 N 挪到第一天：不論去年最後是誰，2/3 的 N 都是 2/9 的 D，每人 1D1N", () => {
+    const text = people.map((p, i) => `${i + 1} ${p.name}${[2, 17].includes(i + 1) ? "(2028需值班)" : i + 1 === 11 ? "(2027需值班)" : ""}`).join("\n");
+    const { order, join } = parseCnyOrderText(text, people);
+    const r = recomputeCny({ lastD: { "2026": "p5" }, log: [], order, join }, people, cnyH());
+    expect(r.log[0]).toMatchObject({ date: "2027-02-03", D: "p11", N: "p1" });
+    expect(r.log[6]).toMatchObject({ date: "2027-02-09", D: "p1" });
+    const count = (k: "D" | "N") => r.log.reduce((m, e) => m.set(e[k]!, (m.get(e[k]!) ?? 0) + 1), new Map<string, number>());
+    expect([...count("D").values()].every(v => v === 1)).toBe(true);
+    expect([...count("N").keys()].sort()).toEqual([...count("D").keys()].sort());
+  });
+
+  it("8-4 排除春節：放假 2/4～2/10、提前 1 天輪值，開病房的 2/10 不排 8-4", () => {
+    const h = emptyHolidays();
+    h.cny.push({ from: "2027-02-04", to: "2027-02-10" });
+    h.cnyCloseDays = 1;
+    for (const d of ["2027-02-04", "2027-02-05", "2027-02-06", "2027-02-07", "2027-02-08", "2027-02-09", "2027-02-10"]) h.days[d] = "春節";
+    const dates = duty84Dates("2027-02-01", "2027-02-28", h, { log: [], removedDates: [], addedDates: [] }).map(x => x.date);
+    expect(dates.filter(d => d >= "2027-02-03" && d <= "2027-02-10")).toEqual([]);
   });
 
   it("沒設定獨立輪序時沿用主檔順序", () => {

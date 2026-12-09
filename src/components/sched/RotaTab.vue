@@ -412,7 +412,7 @@ async function clearJoin(id: string) {
     <section class="space-y-2">
       <h2 class="text-sm font-semibold text-fg">春節輪值（全外科）</h2>
       <p class="text-muted">區間內病房合併：每天 D、N 各一人，依春節輪序往下輪。D 從去年最後一天白八的下一位接；
-        有指定去年最後一天的夜八時，N 從那個人的下一位接，否則 N＝前一天的 D（第一天 N＝去年最後一天的白八）。
+        有指定去年最後一天的夜八時，N 從那個人的下一位接，否則 N＝前一天的 D，第一天的 N 由今年最後一天的白八值（每人當年 1D1N）。
         醫院有上班的日子可改成「一般日」：不排春節輪值、不算國定假日，平日照常、週末照週末輪序。</p>
       <div class="flex items-center gap-2 flex-wrap">
         <span v-for="(r, i) in store.holidays.cny" :key="r.from" class="px-2 py-0.5 rounded bg-elevated border border-hairline">
@@ -439,7 +439,7 @@ async function clearJoin(id: string) {
         </select>
         <span class="ml-2">夜八（N）</span>
         <select class="sched-input" :disabled="!isSuper" :value="store.cny.lastN?.[y] ?? ''" @change="setLast('N', y, ($event.target as HTMLSelectElement).value)">
-          <option value="">— 未指定（N＝前一天的 D）</option>
+          <option value="">— 未指定（N＝前一天的 D，第一天＝今年最後 D）</option>
           <option v-for="p in people" :key="p.id" :value="p.id">{{ p.name }}（{{ p.unit || "外單位" }}）</option>
         </select>
       </div>
@@ -523,7 +523,7 @@ async function clearJoin(id: string) {
     <!-- 8-4 -->
     <section class="space-y-2">
       <h2 class="text-sm font-semibold text-fg">8-4 輪值明細（全外科，最近 40 筆）</h2>
-      <p class="text-muted">日期為每段連續休假的最後一天；人選依人員名單順序接續、跳過 8-4 免輪。手動改人選後會保留，之後的日期接著往下輪。</p>
+      <p class="text-muted">日期為每段連續休假的最後一天，春節輪值期間與春節放假（含開病房那天）不排；人選依人員名單順序接續、跳過 8-4 免輪。手動改人選後會保留，之後的日期接著往下輪。</p>
       <label class="flex items-center gap-1.5 w-fit" :class="isSuper ? 'cursor-pointer' : ''">
         <input type="checkbox" :checked="!!store.duty84.includeCny" :disabled="!isSuper || busy"
           @change="setInclude84Cny(($event.target as HTMLInputElement).checked)" />

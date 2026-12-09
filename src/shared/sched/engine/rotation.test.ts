@@ -147,14 +147,14 @@ describe("8-4", () => {
 });
 
 describe("春節階梯", () => {
-  it("D 往下一位、N＝前一天 D；第一天 N＝去年最後 D", () => {
+  it("D 往下一位、N＝前一天 D；第一天 N＝今年最後一天的 D（每人 1D1N）", () => {
     const h = emptyHolidays();
     h.cny.push({ from: "2027-02-05", to: "2027-02-07" });
     const people = ["p1", "p2", "p3", "p4", "p5"].map((id, i) => P(id, i));
     people[3].exemptCny = true;
     const r = recomputeCny({ lastD: { "2026": "p2" }, log: [] }, people, h);
     expect(r.log).toEqual([
-      { date: "2027-02-05", D: "p3", N: "p2" },
+      { date: "2027-02-05", D: "p3", N: "p1" },
       { date: "2027-02-06", D: "p5", N: "p3" },
       { date: "2027-02-07", D: "p1", N: "p5" },
     ]);
@@ -176,7 +176,8 @@ describe("春節：一般日、上次夜八、8-4 開關", () => {
     h.cnyNormal = ["2027-02-04"];
     const r = recomputeCny({ lastD: { "2026": "p2" }, log: [] }, people, h);
     expect(r.log.map(e => e.date)).toEqual(["2027-02-05", "2027-02-06", "2027-02-07"]);
-    expect(r.log[0]).toEqual({ date: "2027-02-05", D: "p3", N: "p2" });
+    expect(r.log.map(e => e.D)).toEqual(["p3", "p4", "p5"]);
+    expect(r.log[0]).toEqual({ date: "2027-02-05", D: "p3", N: "p5" });
     expect(holidayAssigns("202702", h, { "2027": { "2027-02-04": { D: "p1", N: "p2" } } })).toEqual([]);
   });
 

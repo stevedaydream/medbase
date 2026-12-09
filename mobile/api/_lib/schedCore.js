@@ -278,8 +278,9 @@ function weekendAssigns(inp) {
 function duty84Dates(from, to, h, doc) {
   const out = [];
   const rest = (date) => isRestDay(ymOfDate(date), dayOfDate(date), h);
+  const inCnyOrHoliday = (date) => inCny(h, date) || h.cny.some((r) => date >= r.from && date <= r.to);
   for (let date = from; date <= to; date = addDays(date, 1)) {
-    if (!rest(date) || rest(addDays(date, 1)) || !doc.includeCny && inCny(h, date)) continue;
+    if (!rest(date) || rest(addDays(date, 1)) || !doc.includeCny && inCnyOrHoliday(date)) continue;
     let len = 1;
     while (rest(addDays(date, -len))) len++;
     const plainWeekend = len === 2 && !isHoliday(h, date) && !isHoliday(h, addDays(date, -1));
@@ -344,6 +345,7 @@ function recomputeCny(cny, people, h) {
     const ownN = !!lastN[py];
     let nPtr = ownN ? lastN[py] : null;
     let endN = null;
+    const yearLog = [];
     for (let date = r.from; date <= r.to; date = addDays(date, 1)) {
       if (!inCny(h, date)) continue;
       const d = leads.length ? leads.shift() : nextInOrder(ids, dPtr, (x) => ok(x) && !led.has(x));
@@ -352,13 +354,19 @@ function recomputeCny(cny, people, h) {
         n = nextInOrder(ids, nPtr, (x) => ok(x) && x !== d);
         if (n) nPtr = n;
       } else {
-        n = prevD;
+        n = yearLog.length ? prevD : null;
       }
-      log.push({ date, D: d, N: n });
+      yearLog.push({ date, D: d, N: n });
       prevD = d;
       endN = n;
       if (d) dPtr = d;
     }
+    if (!ownN && yearLog.length) {
+      const lastDay = yearLog[yearLog.length - 1].D;
+      yearLog[0].N = yearLog.length > 1 && lastDay !== yearLog[0].D ? lastDay : lastD[py] ?? null;
+      if (yearLog.length === 1) endN = yearLog[0].N;
+    }
+    log.push(...yearLog);
     lastD[year] = prevD;
     lastN[year] = endN;
   }

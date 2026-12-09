@@ -170,7 +170,7 @@ function setLastD(id: string) {
           </div>
           <div class="space-y-1">
             <div class="font-bold">{{ prevYear }} 年春節最後一天白八</div>
-            <p class="text-xs text-muted">{{ year }} 年 D 從這個人的下一位接（新人起輪的那年除外），第一天 N＝這個人</p>
+            <p class="text-xs text-muted">{{ year }} 年 D 從這個人的下一位接（新人起輪的那年除外）。第一天的 N 由今年最後一天的 D 值，每人 1D1N</p>
             <select class="w-full h-10 px-2 rounded-xl bg-sunken border border-hairline text-base" :disabled="busy"
               :value="cny.lastD[prevYear] ?? ''" @change="setLastD(($event.target as HTMLSelectElement).value)">
               <option value="">—</option>

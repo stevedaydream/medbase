@@ -152,12 +152,14 @@ export function weekendAssigns(inp: WeekendInput): WeekendOutput {
 }
 
 // ── 8-4（全外科）─────────────────────────────────────────────────────
-/** 每段連續休息日的最後一天（春節期間除外，除非開啟「8-4 計入春節」），再套用手動增刪 */
+/** 每段連續休息日的最後一天（春節輪值期間與春節放假區間除外，除非開啟「8-4 計入春節」），再套用手動增刪 */
 export function duty84Dates(from: string, to: string, h: HolidayDoc, doc: Duty84Doc): { date: string; kind: string }[] {
   const out: { date: string; kind: string }[] = [];
   const rest = (date: string) => isRestDay(ymOfDate(date), dayOfDate(date), h);
+  // 春節輪值期間＋放假區間都排除：關病房提前輪值時，開病房那天還在放假，只有兩間病房、沒有第三間可上 8-4
+  const inCnyOrHoliday = (date: string) => inCny(h, date) || h.cny.some(r => date >= r.from && date <= r.to);
   for (let date = from; date <= to; date = addDays(date, 1)) {
-    if (!rest(date) || rest(addDays(date, 1)) || (!doc.includeCny && inCny(h, date))) continue;
+    if (!rest(date) || rest(addDays(date, 1)) || (!doc.includeCny && inCnyOrHoliday(date))) continue;
     // 往前數這段休息日的長度
     let len = 1;
     while (rest(addDays(date, -len))) len++;
@@ -198,7 +200,7 @@ export function recompute84(doc: Duty84Doc, people: Person[], h: HolidayDoc, fro
 /**
  * 階梯：每天 D 往下一位（接續去年最後一天的 D）。
  * N：去年有指定最後一天的 N 時，N 自成一條輪序，從那個人的下一位接（同一天不與 D 同人）；
- *    沒有指定時沿用舊規則：N＝前一天的 D（第一天 N＝去年最後一天的 D）。
+ *    沒有指定時：N＝前一天的 D，第一天 N＝今年最後一天的 D（整段自成一圈，每人當年 1D1N）。
  * 區間內指定為一般日的日子不排春節輪值，輪序跳過那天接著往下。
  * 輪序用 cny.order（春節獨立順序），沒有時用人員主檔順序；cny.join 的新人在加入年度之前跳過，
  * lead 的人在加入那年第一天先起輪 D（多位依輪序先後），之後從最後一位起輪者的下一位往下接（起輪過的人當年跳過）。
@@ -232,6 +234,7 @@ export function recomputeCny(cny: CnyDoc, people: Person[], h: HolidayDoc): CnyD
     const ownN = !!lastN[py];
     let nPtr = ownN ? lastN[py]! : null;
     let endN: string | null = null;
+    const yearLog: CnyDoc["log"] = [];
     for (let date = r.from; date <= r.to; date = addDays(date, 1)) {
       if (!inCny(h, date)) continue;
       const d = leads.length ? leads.shift()! : nextInOrder(ids, dPtr, x => ok(x) && !led.has(x));
@@ -240,13 +243,20 @@ export function recomputeCny(cny: CnyDoc, people: Person[], h: HolidayDoc): CnyD
         n = nextInOrder(ids, nPtr, x => ok(x) && x !== d);
         if (n) nPtr = n;
       } else {
-        n = prevD;
+        n = yearLog.length ? prevD : null; // 第一天的 N 等整段排完再補
       }
-      log.push({ date, D: d, N: n });
+      yearLog.push({ date, D: d, N: n });
       prevD = d;
       endN = n;
       if (d) dPtr = d;
     }
+    // 第一天的 N＝今年最後一天的 D：最後一天的 D 沒有隔天可以接 N，挪到開頭，每人當年都是 1D1N
+    if (!ownN && yearLog.length) {
+      const lastDay = yearLog[yearLog.length - 1].D;
+      yearLog[0].N = yearLog.length > 1 && lastDay !== yearLog[0].D ? lastDay : (lastD[py] ?? null);
+      if (yearLog.length === 1) endN = yearLog[0].N;
+    }
+    log.push(...yearLog);
     lastD[year] = prevD;
     lastN[year] = endN;
   }
