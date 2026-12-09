@@ -891,14 +891,35 @@ function _schIsStaff(person) {
 /** 員工可讀的文件 */
 function _schEmployeeKey(key) {
   return key.indexOf('prebook:') === 0 || key.indexOf('est:') === 0
-    || key === 'people' || key === 'shifts' || key === 'holidays' || key === 'notices'
+    || key === 'people' || key === 'shifts' || key === 'holidays' || key === 'notices' || key === 'cny'
     // 假勤（ADR-027）：已發布月份只有自己那列、自己的加班與期初餘額
     || key.indexOf('month:') === 0 || key.indexOf('overtime:') === 0 || key === 'leaveRules' || key === 'leaveOpen';
 }
 
-/** 依角色過濾讀取：員工的 people 只留同群組的姓名單位、notices 只留自己的 */
-function _schMobileView(person, key, doc) {
+/**
+ * 依角色過濾讀取：員工的 people 只留同群組的姓名單位、notices 只留自己的；
+ * cny（全外科春節輪值）附上輪序與輪值表上所有人的姓名單位（員工的 people 看不到其他群組），
+ * 輪序沒設定獨立順序時依人員主檔順序（與 src/shared/sched/engine/rotation.ts cnyOrderIds 相同）
+ */
+function _schMobileView(person, key, doc, src) {
   if (_schIsStaff(person)) return doc;
+  if (key === 'cny') {
+    const c = JSON.parse(doc.json);
+    const all = src && src.people ? JSON.parse(src.people.json) : [];
+    const has = {};
+    all.forEach(p => { has[p.id] = p; });
+    const order = c.order ? c.order.filter(id => has[id])
+      : all.slice().sort((a, b) => a.order - b.order).map(p => p.id);
+    const ids = {};
+    order.forEach(id => { ids[id] = 1; });
+    (c.log || []).forEach(e => { if (e.D) ids[e.D] = 1; if (e.N) ids[e.N] = 1; });
+    const names = {};
+    Object.keys(ids).forEach(id => {
+      const p = has[id];
+      if (p) names[id] = { name: p.name, unit: p.unit || '', active: !!p.active, exemptCny: !!p.exemptCny };
+    });
+    return { version: doc.version, json: JSON.stringify({ order: order, join: c.join || {}, log: c.log || [], lastD: c.lastD || {}, names: names }) };
+  }
   if (key === 'people') {
     const list = JSON.parse(doc.json).filter(p => person && _schPersonGroup(p) === person.group)
       // 本人另附到職日（計算特休，ADR-027）
@@ -2003,7 +2024,7 @@ function doPost(e) {
         const src = v.group ? _schView(docs, v.group) : _schNoHidden(docs);
         const keys = (p.keys || []).filter(k => src[k] && (!v.mobile || _schIsStaff(v.person) || _schEmployeeKey(k)));
         return json({ ok: true, docs: keys.map(k => {
-          const d = v.mobile ? _schMobileView(v.person, k, src[k]) : src[k];
+          const d = v.mobile ? _schMobileView(v.person, k, src[k], src) : src[k];
           return { key: k, version: d.version, json: d.json };
         }) });
       }

@@ -57,6 +57,23 @@ describe("GAS 手機身分與讀取權限", () => {
     const staff = g._schPerson(d, "222");
     expect(g._schMobileView(staff, "people", d.people)).toBe(d.people);
   });
+  it("員工讀春節輪值：附輪序與姓名單位（含其他群組的人），不含 HIS", () => {
+    const d = docs();
+    const all = JSON.parse(d.people.json);
+    all.push({ id: "o1", name: "外科丁", his: "444", role: "employee", active: true, unit: "8A", group: "8A", order: 3 });
+    d.people = doc(all);
+    d.cny = doc({ lastD: { "2026": "e1" }, log: [{ date: "2027-02-03", D: "o1", N: "e1" }], order: ["o1", "e1"], join: { o1: { year: "2027", lead: true } } });
+    const me = g._schPerson(d, "111");
+    expect(g._schEmployeeKey("cny")).toBe(true);
+    const c = JSON.parse((g._schMobileView(me, "cny", d.cny, d) as { json: string }).json);
+    expect(c.order).toEqual(["o1", "e1"]);
+    expect(c.names.o1).toEqual({ name: "外科丁", unit: "8A", active: true, exemptCny: false });
+    expect(JSON.stringify(c)).not.toContain("444");
+    // 沒設定獨立輪序：依主檔順序
+    d.cny = doc({ lastD: {}, log: [] });
+    const c2 = JSON.parse((g._schMobileView(me, "cny", d.cny, d) as { json: string }).json);
+    expect(c2.order).toEqual(["e1", "s1", "x1", "o1"]);
+  });
 });
 
 describe("GAS mobileSetPrebook", () => {

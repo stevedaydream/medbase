@@ -11,6 +11,7 @@ import ScheduleStaff from '../components/ScheduleStaff.vue'
 import LeaveStats from '../components/LeaveStats.vue'
 import SwapCreate from '../components/SwapCreate.vue'
 import SwapInbox from '../components/SwapInbox.vue'
+import CnyRota from '../components/CnyRota.vue'
 import { shiftColor, loadMyColors } from '../lib/shiftColors'
 import { dayTypeOf, daysIn, dateStr } from '@shared/sched/calendar'
 import { dayMark } from '@shared/sched/holidayLabel'
@@ -20,8 +21,8 @@ import {
   type ShiftDef, type PrebookDoc, type EstDoc, type HolidayDoc, type NoticeItem,
 } from '@shared/sched/types'
 
-/** 班表（ADR-015）：我的班、全部班表（已發布）、預班（開放中的月份，登記自己的） */
-type Tab = 'mine' | 'all' | 'pre' | 'staff'
+/** 班表（ADR-015）：我的班、全部班表（已發布）、預班（開放中的月份，登記自己的）、過年輪值（全外科，唯讀） */
+type Tab = 'mine' | 'all' | 'pre' | 'cny' | 'staff'
 const tab = ref<Tab>('mine')
 const DOW = ['日', '一', '二', '三', '四', '五', '六']
 const today = new Date()
@@ -258,10 +259,10 @@ const fmtTime = (iso: string) => { const d = new Date(iso); return `${d.getMonth
         </button>
       </template>
       <div class="px-4 pb-2">
-        <div class="grid gap-1 rounded-xl bg-sunken p-1 text-sm font-bold" :class="isStaff() ? 'grid-cols-4' : 'grid-cols-3'">
-          <button v-for="t in (isStaff() ? ['mine', 'all', 'pre', 'staff'] as const : ['mine', 'all', 'pre'] as const)" :key="t" @click="tab = t"
+        <div class="grid gap-1 rounded-xl bg-sunken p-1 text-sm font-bold" :class="isStaff() ? 'grid-cols-5' : 'grid-cols-4'">
+          <button v-for="t in (isStaff() ? ['mine', 'all', 'pre', 'cny', 'staff'] as const : ['mine', 'all', 'pre', 'cny'] as const)" :key="t" @click="tab = t"
             class="h-9 rounded-lg" :class="tab === t ? 'bg-surface text-accent shadow-sm' : 'text-muted'">
-            {{ { mine: '我的班', all: '全部班表', pre: '預班', staff: '排班' }[t] }}
+            {{ { mine: '我的班', all: '全部班表', pre: '預班', cny: '過年', staff: '排班' }[t] }}
           </button>
         </div>
       </div>
@@ -348,6 +349,7 @@ const fmtTime = (iso: string) => { const d = new Date(iso); return `${d.getMonth
       </div>
     </section>
 
+    <CnyRota v-else-if="tab === 'cny'" />
     <ScheduleStaff v-else-if="tab === 'staff'" />
 
     <!-- ── 預班 ── -->
