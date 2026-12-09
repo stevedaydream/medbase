@@ -1,0 +1,75 @@
+import { describe, it, expect } from "vitest";
+import { parseCnyOrderText, addCnyNewcomer, moveCny, removeCny, nextCnyYear } from "./cnyOrder";
+import { recomputeCny } from "./engine/rotation";
+import { emptyHolidays } from "./calendar";
+import type { Person } from "./types";
+
+const P = (id: string, name: string, order: number): Person => ({
+  id, name, unit: "9A", ext: "", his: "", role: "employee", code84: "", order,
+  exempt84: false, exemptCny: false, active: true,
+});
+// 主檔順序故意與春節順序不同，確認春節用自己的順序
+const people = Array.from({ length: 17 }, (_, i) => P(`p${i + 1}`, `人${i + 1}`, 16 - i));
+const cnyH = () => {
+  const h = emptyHolidays();
+  h.cny.push({ from: "2027-02-03", to: "2027-02-09" });
+  return h;
+};
+
+describe("春節獨立輪序", () => {
+  it("貼上名單：去序號、比對姓名（忽略空白）、(YYYY需值班) 標記為該年起輪", () => {
+    const text = "1 人 1\n2　人2\n（2028 需值班）\n2.人2 (2028需值班)\n3、人3\n查無此人\n";
+    const r = parseCnyOrderText(text, people);
+    expect(r.order).toEqual(["p1", "p2", "p3"]);
+    expect(r.join).toEqual({ p2: { year: "2028", lead: true } });
+    expect(r.unknown).toEqual(["查無此人"]);
+  });
+
+  it("2027 過年表：#11 新人起輪 D、#2 #17 2028 才值班跳過、N＝前一天 D", () => {
+    const text = people.map((p, i) => `${i + 1} ${p.name}${[2, 17].includes(i + 1) ? "(2028需值班)" : i + 1 === 11 ? "(2027需值班)" : ""}`).join("\n");
+    const { order, join } = parseCnyOrderText(text, people);
+    const r = recomputeCny({ lastD: { "2026": "p1" }, log: [], order, join }, people, cnyH());
+    expect(r.log.map(e => `${e.date.slice(5)} D${e.D} N${e.N}`)).toEqual([
+      "02-03 Dp11 Np1",
+      "02-04 Dp12 Np11",
+      "02-05 Dp13 Np12",
+      "02-06 Dp14 Np13",
+      "02-07 Dp15 Np14",
+      "02-08 Dp16 Np15",
+      "02-09 Dp1 Np16",
+    ]);
+    expect(r.order).toEqual(order); // 重算保留輪序設定
+    // 2028：#2、#17 起輪（依輪序先後），之後從 #17 的下一位接
+    const h = cnyH();
+    h.cny.push({ from: "2028-01-25", to: "2028-01-28" });
+    const r2 = recomputeCny({ lastD: { "2026": "p1" }, log: [], order, join }, people, h);
+    expect(r2.log.filter(e => e.date >= "2028").map(e => e.D)).toEqual(["p2", "p17", "p1", "p3"]);
+  });
+
+  it("沒設定獨立輪序時沿用主檔順序", () => {
+    const r = recomputeCny({ lastD: { "2026": "p17" }, log: [] }, people, cnyH());
+    expect(r.log[0].D).toBe("p16"); // 主檔順序 p17→p16→…
+  });
+
+  it("新人排最下面：加入年度前不排；隔年第一個輪：那年第一天起輪", () => {
+    const base = { lastD: { "2026": "p3" }, log: [], order: ["p1", "p2", "p3", "p4"] };
+    const four = people.slice(0, 5);
+    const bottom = addCnyNewcomer(base, four, "p5", "2027", "bottom");
+    expect(bottom.order).toEqual(["p1", "p2", "p3", "p4", "p5"]);
+    expect(recomputeCny(bottom, four, cnyH()).log.slice(0, 3).map(e => e.D)).toEqual(["p4", "p5", "p1"]);
+    const late = addCnyNewcomer(base, four, "p5", "2028", "bottom");
+    expect(recomputeCny(late, four, cnyH()).log.slice(0, 3).map(e => e.D)).toEqual(["p4", "p1", "p2"]);
+    const lead = addCnyNewcomer(base, four, "p5", "2027", "lead");
+    expect(recomputeCny(lead, four, cnyH()).log.slice(0, 3).map(e => e.D)).toEqual(["p5", "p1", "p2"]);
+  });
+
+  it("上下移動、移出、預設加入年度", () => {
+    const c = { lastD: {}, log: [], order: ["a", "b", "c"], join: { c: { year: "2027", lead: false } } };
+    const ps = ["a", "b", "c"].map((id, i) => P(id, id, i));
+    expect(moveCny(c, ps, "b", -1).order).toEqual(["b", "a", "c"]);
+    expect(moveCny(c, ps, "a", -1).order).toEqual(["a", "b", "c"]);
+    expect(removeCny(c, ps, "c")).toMatchObject({ order: ["a", "b"], join: {} });
+    expect(nextCnyYear([{ from: "2027-02-03" }], "2026-12-09")).toBe("2027");
+    expect(nextCnyYear([{ from: "2026-02-14" }], "2026-12-09")).toBe("2027");
+  });
+});

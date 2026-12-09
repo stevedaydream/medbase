@@ -312,12 +312,19 @@ function recompute84(doc, people, h, from, to) {
   }
   return out;
 }
+function cnyOrderIds(cny, people) {
+  const has = new Set(people.map((p) => p.id));
+  if (cny.order) return cny.order.filter((id) => has.has(id));
+  return [...people].sort((a, b) => a.order - b.order).map((p) => p.id);
+}
 function recomputeCny(cny, people, h) {
-  const order = [...people].sort((a, b) => a.order - b.order);
-  const ids = order.map((p) => p.id);
-  const ok = (id) => {
-    const p = order.find((x) => x.id === id);
-    return p.active && !p.exemptCny;
+  const byId = new Map(people.map((p) => [p.id, p]));
+  const ids = cnyOrderIds(cny, people);
+  const join = cny.join ?? {};
+  const okIn = (year) => (id) => {
+    const p = byId.get(id);
+    const j = join[id];
+    return !!p && p.active && !p.exemptCny && (!j || year >= j.year);
   };
   const lastD = { ...cny.lastD };
   const lastN = { ...cny.lastN ?? {} };
@@ -325,6 +332,9 @@ function recomputeCny(cny, people, h) {
   for (const r of [...h.cny].sort((a, b) => a.from.localeCompare(b.from))) {
     const year = r.from.slice(0, 4);
     const py = String(Number(year) - 1);
+    const ok = okIn(year);
+    const leads = ids.filter((id) => join[id]?.lead && join[id].year === year && ok(id));
+    const led = new Set(leads);
     let prevD = lastD[py] ?? null;
     let dPtr = prevD;
     const ownN = !!lastN[py];
@@ -332,7 +342,7 @@ function recomputeCny(cny, people, h) {
     let endN = null;
     for (let date = r.from; date <= r.to; date = addDays(date, 1)) {
       if (!inCny(h, date)) continue;
-      const d = nextInOrder(ids, dPtr, ok);
+      const d = leads.length ? leads.shift() : nextInOrder(ids, dPtr, (x) => ok(x) && !led.has(x));
       let n;
       if (ownN) {
         n = nextInOrder(ids, nPtr, (x) => ok(x) && x !== d);
@@ -348,7 +358,7 @@ function recomputeCny(cny, people, h) {
     lastD[year] = prevD;
     lastN[year] = endN;
   }
-  return { lastD, lastN, log };
+  return { ...cny, lastD, lastN, log };
 }
 function cnyAssigns(ym, cny) {
   const out = [];

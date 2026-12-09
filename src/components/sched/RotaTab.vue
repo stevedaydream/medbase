@@ -5,7 +5,9 @@ import {
   useSchedStore, saveGlobal, recompute, sortedYms, personById, firstOpenYm, appendLog, actorName, groupPeople, createFirstMonth,
 } from "@/composables/useSchedStore";
 import { ymOfDate, WEEKDAY_LABEL, dowOfDate, addDays } from "@/shared/sched/calendar";
-import type { Duty84Entry } from "@/shared/sched/types";
+import type { Duty84Entry, CnyDoc } from "@/shared/sched/types";
+import { cnyOrderIds } from "@/shared/sched/engine/rotation";
+import { parseCnyOrderText, addCnyNewcomer, moveCny, removeCny as removeFromCny, nextCnyYear } from "@/shared/sched/cnyOrder";
 import {
   planHolidayImport, applyHolidayImport, earliestDate, TW_CALENDAR_URL, HOSPITAL_LEAVE_URL, type HolidayImportPlan, type TwCalDay,
 } from "@/shared/sched/holidayImport";
@@ -231,6 +233,51 @@ async function toggleNormal(d: string) {
 }
 /** 春節輪值表上這天的 D／N */
 const cnyLogOf = (d: string) => store.cny.log.find(e => e.date === d);
+
+// ── 春節獨立輪序 ──
+const cnyOrder = computed(() => cnyOrderIds(store.cny, store.people).map(id => personById(id)!).filter(Boolean));
+/** 尚未加入春節輪序的人（已設定獨立輪序時才有意義）：在職、非春節免輪 */
+const cnyOutside = computed(() => {
+  if (!store.cny.order) return [];
+  const inOrder = new Set(store.cny.order);
+  return people.value.filter(p => p.active && !p.exemptCny && !inOrder.has(p.id));
+});
+const newcomerYear = ref(nextCnyYear(store.holidays.cny, new Date().toISOString().slice(0, 10)));
+const joinOf = (id: string) => store.cny.join?.[id];
+async function saveCny(next: CnyDoc, reason: string) {
+  store.cny = next;
+  await saveGlobal("cny");
+  const first = [...store.holidays.cny].sort((a, b) => a.from.localeCompare(b.from))
+    .find(r => r.to >= new Date().toISOString().slice(0, 10));
+  await run(first ? ymOfDate(first.from) : null, reason);
+}
+const cnyPaste = ref("");
+const showPaste = ref(false);
+async function applyPaste() {
+  const r = parseCnyOrderText(cnyPaste.value, store.people);
+  if (!r.order.length) { emit("toast", "沒有比對到任何人員"); return; }
+  if (r.unknown.length && !confirm(`以下名字在人員名單找不到，會略過：\n${r.unknown.join("、")}\n\n仍要套用？`)) return;
+  await saveCny({ ...store.cny, order: r.order, join: r.join }, `春節輪序改為貼上的名單（${r.order.length} 人）`);
+  cnyPaste.value = ""; showPaste.value = false;
+}
+async function startOwnOrder() {
+  await saveCny({ ...store.cny, order: cnyOrderIds(store.cny, store.people) }, "春節改用獨立輪序（複製人員名單順序）");
+}
+async function useMasterOrder() {
+  if (!confirm("改回沿用人員名單順序（與 8-4 共用）？獨立輪序與新人設定會清除。")) return;
+  const next = { ...store.cny };
+  delete next.order; delete next.join;
+  await saveCny(next, "春節改回沿用人員名單順序");
+}
+const moveCnyP = (id: string, delta: number) => saveCny(moveCny(store.cny, store.people, id, delta), `春節輪序移動 ${name(id)}`);
+const removeCnyP = (id: string) => saveCny(removeFromCny(store.cny, store.people, id), `春節輪序移出 ${name(id)}`);
+const addNewcomer = (id: string, mode: "bottom" | "lead") => saveCny(addCnyNewcomer(store.cny, store.people, id, newcomerYear.value, mode),
+  `春節輪序加入新人 ${name(id)}（${newcomerYear.value} 起，${mode === "lead" ? "第一個輪" : "排最下面"}）`);
+async function clearJoin(id: string) {
+  const join = { ...(store.cny.join ?? {}) };
+  delete join[id];
+  await saveCny({ ...store.cny, join }, `春節取消新人設定 ${name(id)}`);
+}
 </script>
 
 <template>
@@ -350,7 +397,7 @@ const cnyLogOf = (d: string) => store.cny.log.find(e => e.date === d);
     <!-- 春節 -->
     <section class="space-y-2">
       <h2 class="text-sm font-semibold text-fg">春節輪值（全外科）</h2>
-      <p class="text-muted">區間內病房合併：每天 D、N 各一人，依名單往下輪。D 從去年最後一天白八的下一位接；
+      <p class="text-muted">區間內病房合併：每天 D、N 各一人，依春節輪序往下輪。D 從去年最後一天白八的下一位接；
         有指定去年最後一天的夜八時，N 從那個人的下一位接，否則 N＝前一天的 D（第一天 N＝去年最後一天的白八）。
         醫院有上班的日子可改成「一般日」：不排春節輪值、不算國定假日，平日照常、週末照週末輪序。</p>
       <div class="flex items-center gap-2 flex-wrap">
@@ -375,6 +422,62 @@ const cnyLogOf = (d: string) => store.cny.log.find(e => e.date === d);
           <option v-for="p in people" :key="p.id" :value="p.id">{{ p.name }}（{{ p.unit || "外單位" }}）</option>
         </select>
       </div>
+
+      <!-- 春節輪序 -->
+      <div class="border border-hairline rounded p-3 space-y-2 max-w-2xl">
+        <div class="flex items-center gap-2 flex-wrap">
+          <span class="font-semibold text-fg">春節輪序</span>
+          <span class="text-muted">{{ store.cny.order ? "獨立順序（與 8-4 分開）" : "目前沿用人員名單順序（與 8-4 共用）" }}</span>
+          <template v-if="isSuper">
+            <button v-if="!store.cny.order" class="ml-auto px-2 py-1 border border-hairline rounded hover:bg-elevated" :disabled="busy"
+              @click="startOwnOrder">改用獨立順序</button>
+            <button class="px-2 py-1 border border-hairline rounded hover:bg-elevated" :class="store.cny.order ? 'ml-auto' : ''" :disabled="busy"
+              @click="showPaste = !showPaste">貼上名單</button>
+            <button v-if="store.cny.order" class="px-2 py-1 text-muted hover:text-fg" :disabled="busy" @click="useMasterOrder">改回人員名單順序</button>
+          </template>
+        </div>
+        <div v-if="showPaste && isSuper" class="space-y-1">
+          <p class="text-muted">每行一人，由上到下就是輪序；可帶序號。名字後加「(2028需值班)」表示 2028 年起才值班、那年第一天由他起輪。</p>
+          <textarea v-model="cnyPaste" rows="8" class="sched-input w-full font-mono" placeholder="1 王小明&#10;2 陳小華 (2028需值班)&#10;3 林小美"></textarea>
+          <button class="px-2 py-1 border border-hairline rounded hover:bg-elevated" :disabled="busy || !cnyPaste.trim()" @click="applyPaste">套用</button>
+        </div>
+        <table>
+          <tbody>
+            <tr v-for="(p, i) in cnyOrder" :key="p.id" class="border-t border-hairline" :class="{ 'opacity-50': !p.active || p.exemptCny }">
+              <td class="px-2 py-0.5 text-muted text-right">{{ i + 1 }}</td>
+              <td class="px-2 whitespace-nowrap">{{ p.name }}<span class="text-muted">（{{ p.unit || "外單位" }}）</span></td>
+              <td class="px-2 text-muted">{{ !p.active ? "停用" : p.exemptCny ? "春節免輪" : "" }}</td>
+              <td class="px-2 whitespace-nowrap">
+                <template v-if="joinOf(p.id)">
+                  <span class="text-accent">{{ joinOf(p.id)!.year }} 起值班{{ joinOf(p.id)!.lead ? "・當年第一個輪" : "" }}</span>
+                  <button v-if="isSuper && store.cny.order" class="ml-1 text-muted hover:text-danger" :disabled="busy" title="取消新人設定" @click="clearJoin(p.id)">×</button>
+                </template>
+              </td>
+              <td v-if="isSuper && store.cny.order" class="px-1 whitespace-nowrap">
+                <button class="px-1 text-muted hover:text-fg disabled:opacity-30" :disabled="busy || i === 0" title="上移" @click="moveCnyP(p.id, -1)">↑</button>
+                <button class="px-1 text-muted hover:text-fg disabled:opacity-30" :disabled="busy || i === cnyOrder.length - 1" title="下移" @click="moveCnyP(p.id, 1)">↓</button>
+                <button class="px-1 text-muted hover:text-danger" :disabled="busy" title="移出春節輪序" @click="removeCnyP(p.id)">移出</button>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+        <div v-if="isSuper && cnyOutside.length" class="space-y-1 pt-1">
+          <div class="flex items-center gap-2">
+            <span class="text-fg-secondary">尚未加入春節輪序（{{ cnyOutside.length }} 人）</span>
+            <span class="text-muted">從</span>
+            <input v-model="newcomerYear" class="sched-input w-16" maxlength="4" />
+            <span class="text-muted">年春節開始值班</span>
+          </div>
+          <div v-for="p in cnyOutside" :key="p.id" class="flex items-center gap-2">
+            <span class="w-40 truncate">{{ p.name }}<span class="text-muted">（{{ p.unit || "外單位" }}）</span></span>
+            <button class="px-2 py-0.5 border border-hairline rounded hover:bg-elevated" :disabled="busy || !/^\d{4}$/.test(newcomerYear)"
+              @click="addNewcomer(p.id, 'bottom')">排最下面</button>
+            <button class="px-2 py-0.5 border border-hairline rounded hover:bg-elevated" :disabled="busy || !/^\d{4}$/.test(newcomerYear)"
+              @click="addNewcomer(p.id, 'lead')">{{ newcomerYear }} 第一個輪</button>
+          </div>
+        </div>
+      </div>
+
       <table v-if="cnyDays.length">
         <tbody>
           <tr v-for="d in cnyDays" :key="d" class="border-t border-hairline" :class="{ 'opacity-60': isNormalDay(d) }">

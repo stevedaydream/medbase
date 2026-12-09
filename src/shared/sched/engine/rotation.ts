@@ -200,17 +200,33 @@ export function recompute84(doc: Duty84Doc, people: Person[], h: HolidayDoc, fro
  * N：去年有指定最後一天的 N 時，N 自成一條輪序，從那個人的下一位接（同一天不與 D 同人）；
  *    沒有指定時沿用舊規則：N＝前一天的 D（第一天 N＝去年最後一天的 D）。
  * 區間內指定為一般日的日子不排春節輪值，輪序跳過那天接著往下。
+ * 輪序用 cny.order（春節獨立順序），沒有時用人員主檔順序；cny.join 的新人在加入年度之前跳過，
+ * lead 的人在加入那年第一天先起輪 D（多位依輪序先後），之後從最後一位起輪者的下一位往下接（起輪過的人當年跳過）。
  */
+export function cnyOrderIds(cny: CnyDoc, people: Person[]): string[] {
+  const has = new Set(people.map(p => p.id));
+  if (cny.order) return cny.order.filter(id => has.has(id));
+  return [...people].sort((a, b) => a.order - b.order).map(p => p.id);
+}
+
 export function recomputeCny(cny: CnyDoc, people: Person[], h: HolidayDoc): CnyDoc {
-  const order = [...people].sort((a, b) => a.order - b.order);
-  const ids = order.map(p => p.id);
-  const ok = (id: string) => { const p = order.find(x => x.id === id)!; return p.active && !p.exemptCny; };
+  const byId = new Map(people.map(p => [p.id, p]));
+  const ids = cnyOrderIds(cny, people);
+  const join = cny.join ?? {};
+  const okIn = (year: string) => (id: string) => {
+    const p = byId.get(id);
+    const j = join[id];
+    return !!p && p.active && !p.exemptCny && (!j || year >= j.year);
+  };
   const lastD: Record<string, string | null> = { ...cny.lastD };
   const lastN: Record<string, string | null> = { ...(cny.lastN ?? {}) };
   const log: CnyDoc["log"] = [];
   for (const r of [...h.cny].sort((a, b) => a.from.localeCompare(b.from))) {
     const year = r.from.slice(0, 4);
     const py = String(Number(year) - 1);
+    const ok = okIn(year);
+    const leads = ids.filter(id => join[id]?.lead && join[id].year === year && ok(id));
+    const led = new Set(leads); // 起輪過的人當年不再輪 D
     let prevD = lastD[py] ?? null;
     let dPtr = prevD;
     const ownN = !!lastN[py];
@@ -218,7 +234,7 @@ export function recomputeCny(cny: CnyDoc, people: Person[], h: HolidayDoc): CnyD
     let endN: string | null = null;
     for (let date = r.from; date <= r.to; date = addDays(date, 1)) {
       if (!inCny(h, date)) continue;
-      const d = nextInOrder(ids, dPtr, ok);
+      const d = leads.length ? leads.shift()! : nextInOrder(ids, dPtr, x => ok(x) && !led.has(x));
       let n: string | null;
       if (ownN) {
         n = nextInOrder(ids, nPtr, x => ok(x) && x !== d);
@@ -234,7 +250,7 @@ export function recomputeCny(cny: CnyDoc, people: Person[], h: HolidayDoc): CnyD
     lastD[year] = prevD;
     lastN[year] = endN;
   }
-  return { lastD, lastN, log };
+  return { ...cny, lastD, lastN, log };
 }
 
 export function cnyAssigns(ym: string, cny: CnyDoc): Assign[] {

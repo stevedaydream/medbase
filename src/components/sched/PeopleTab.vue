@@ -169,7 +169,7 @@ const onRemoveGroup = (id: string) => groupOp(() => removeGroup(id), `刪除群�
   <div class="h-full flex flex-col overflow-hidden">
     <div class="flex items-center gap-2 px-4 py-2 border-b border-hairline">
       <span class="text-sm font-semibold text-fg">{{ canEdit ? "全外科 NP 名單" : `${groupName(store.group)} 人員` }}</span>
-      <span class="text-xs text-muted">{{ canEdit ? "順序＝8-4 與春節輪序順序（按住 ⠿ 拖曳調整）；每月排班人員從同群組挑選" : "人員名單由 super 維護" }}</span>
+      <span class="text-xs text-muted">{{ canEdit ? "順序＝8-4 輪序（按住 ⠿ 拖曳調整；春節可在「月份與輪值」頁另設獨立順序）；每月排班人員從同群組挑選" : "人員名單由 super 維護" }}</span>
       <input v-model="filter" placeholder="篩選姓名／單位"
         class="ml-auto text-xs px-2 py-1 bg-elevated border border-hairline rounded text-fg outline-none focus:border-accent/40 w-40" />
       <template v-if="canEdit">

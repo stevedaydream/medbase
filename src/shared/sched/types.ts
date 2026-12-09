@@ -5,7 +5,7 @@
 
 export type Role = "super" | "scheduler" | "employee";
 
-/** 全外科 NP 名單（人員主檔），8-4 與春節共用順序 */
+/** 全外科 NP 名單（人員主檔）；順序給 8-4 用，春節可另設獨立輪序（CnyDoc.order） */
 export interface Person {
   id: string;
   name: string;
@@ -18,7 +18,7 @@ export interface Person {
   his: string;         // HIS 帳號（登入、手機對應）
   role: Role;
   code84: string;      // 8-4 輪值表代號（A–X）
-  order: number;       // 8-4／春節輪序順序
+  order: number;       // 8-4 輪序順序（春節未設定獨立輪序 CnyDoc.order 時也用這個）
   exempt84: boolean;
   exemptCny: boolean;
   active: boolean;
@@ -211,8 +211,19 @@ export interface CnyDoc {
    * 沒有時沿用舊規則（第一天 N＝去年最後一天的 D，之後 N＝前一天的 D）。舊文件沒有此欄
    */
   lastN?: Record<string, string | null>;
+  /**
+   * 春節獨立輪序（人員 id，由上到下）。有設定時只用這份名單、不在名單上的人不排春節；
+   * 沒有時沿用人員主檔順序（Person.order，與 8-4 共用）。舊文件沒有此欄
+   */
+  order?: string[];
+  /**
+   * 新人加入：人員 id → 從哪一年春節開始值班（之前的年度跳過）；lead＝那一年第一天由他起輪 D，
+   * 之後從他的下一位往下接。舊文件沒有此欄
+   */
+  join?: Record<string, CnyJoin>;
   log: { date: string; D: string | null; N: string | null }[];
 }
+export interface CnyJoin { year: string; lead: boolean }
 
 /** 操作紀錄：每月一份（log:YYYYMM），全域設定類存 log:global */
 export interface LogEntry {
