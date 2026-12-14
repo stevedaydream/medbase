@@ -16,7 +16,7 @@ import { validate, personStats, dayStats, RULE_LABELS, type Issue, type GridCtx,
 import { monthTargets, revertDeadline, prefillSwapCells, prefillSwapCandidates, prefillSwapCautions } from '@shared/sched/ops'
 import {
   CONSTRAINT_MARKS, cellKey, DEFAULT_SHIFTS, DEFAULT_QUOTA_ITEMS, DEFAULT_RULES,
-  type MonthDoc, type PrebookDoc, type ShiftDef, type QuotaItem, type RuleParams, type HolidayDoc, type DebtRec, type LogDoc,
+  type MonthDoc, type PrebookDoc, type ShiftDef, type QuotaItem, type RuleParams, type HolidayDoc, type CnyDoc, type DebtRec, type LogDoc,
 } from '@shared/sched/types'
 
 /** 排班者手機排班（ADR-015）：全表／單日／單人三種檢視＋底部抽屜；流程與桌機共用 ops */
@@ -83,7 +83,7 @@ const issues = computed<Issue[]>(() => ctx.value ? validate(ctx.value) : [])
 const badCells = computed(() => new Set(issues.value.filter(i => i.personId && i.day).map(i => `${i.personId}|${i.day}`)))
 const stats = (id: string) => ctx.value ? personStats(ctx.value, id) : null
 const dstat = (d: number) => ctx.value ? dayStats(ctx.value, d) : { D: 0, N: 0, S1: 0, off: 0 }
-const need = (d: number) => month.value ? needOf(month.value, d, holidays.value) : { D: 0, N: 0, S1: 0 }
+const need = (d: number) => month.value ? needOf(month.value, d, holidays.value, doc<CnyDoc>('cny')?.log) : { D: 0, N: 0, S1: 0 }
 
 /** 班別顏色：個人自選優先，否則用單位設定 */
 function codeStyle(code: string) {

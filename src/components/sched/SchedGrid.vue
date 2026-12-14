@@ -127,7 +127,7 @@ const issueAt = computed(() => {
 const dayIssue = computed(() => new Set(issues.value.filter(i => !i.personId && i.day).map(i => i.day!)));
 
 const stats = computed(() => Object.fromEntries(rows.value.map(r => [r.personId, ctx.value ? personStats(ctx.value, r.personId) : null])));
-const needs = computed(() => { const m = ed.month.value; return m ? days.value.map(d => needOf(m, d, store.holidays)) : []; });
+const needs = computed(() => { const m = ed.month.value; return m ? days.value.map(d => needOf(m, d, store.holidays, store.cny.log)) : []; });
 const dstats = computed(() => days.value.map(d => (ctx.value ? dayStats(ctx.value, d) : { D: 0, N: 0, S1: 0, off: 0 })));
 
 // ── 表頭 ─────────────────────────────────────────────────────
