@@ -470,8 +470,9 @@ function isEligible(item, f) {
 }
 function quotaIncludesDay(item, m, h, day) {
   if (item.dow && !item.dow.includes(dowOf(m.ym, day))) return false;
-  const legacyPublished = m.status === "published" && m.frozenQuotas && !m.frozenQuotaExcludesCny;
-  return item.total !== "D" && item.total !== "N" || !!legacyPublished || !inCny(h, dateStr(m.ym, day));
+  const frozen = m.status === "published" && !!m.frozenQuotas;
+  const excludeCny = item.id === "W6OFF" ? !frozen || !!m.frozenW6ExcludesCny : (item.total === "D" || item.total === "N") && (!frozen || !!m.frozenQuotaExcludesCny);
+  return !excludeCny || !inCny(h, dateStr(m.ym, day));
 }
 function computeQuotas(inp) {
   const { month: m, holidays: h } = inp;
