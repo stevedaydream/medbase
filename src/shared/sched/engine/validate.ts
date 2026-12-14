@@ -3,8 +3,9 @@
  */
 import type { MonthDoc, PrebookDoc, HolidayDoc, ShiftDef, QuotaItem, RuleParams } from "../types";
 import { BLANK_BY_DAYTYPE, cellKey, isNewOn } from "../types";
-import { daysIn, dayTypeOf, dowOf, dateStr, inCny } from "../calendar";
+import { daysIn, dayTypeOf, dateStr, inCny } from "../calendar";
 import { needOf } from "./staffing";
+import { quotaIncludesDay } from "./quota";
 
 export type RuleCode = "R1" | "R2" | "R3" | "R4" | "R5" | "R6" | "R7" | "R8" | "R9" | "R10" | "R11" | "R12" | "R13" | "R14";
 export const RULE_LABELS: Record<RuleCode, string> = {
@@ -84,8 +85,7 @@ export function personStats(ctx: GridCtx, personId: string): PersonStats {
     hours += sm.get(eff)?.hours ?? 0;
     if (partial && isNewOn(re, d)) continue;
     for (const it of ctx.items) {
-      if (it.dow && !it.dow.includes(dowOf(ctx.month.ym, d))) continue;
-      if (raw && it.countShifts.includes(raw)) counts[it.id]++;
+      if (raw && it.countShifts.includes(raw) && quotaIncludesDay(it, ctx.month, ctx.holidays, d)) counts[it.id]++;
     }
   }
   return { counts, hours, byCode };
@@ -164,10 +164,14 @@ export function validate(ctx: GridCtx): Issue[] {
       if (on("R10") && scheduling && !eff && (dt === "sunday" || dt === "holiday")) {
         out.push({ rule: "R10", personId: id, day: d, message: `${nm} ${d2(d)} 是${dt === "sunday" ? "週日" : "國定假日"}，不可空白` });
       }
-      if (on("R11") && scheduling && rules.nightNextOnlyNOrOff && s?.category === "N" && d < nd) {
-        const next = sm.get(effectiveCode(ctx, id, d + 1));
-        if (!next || !(next.category === "N" || (next.category === "OFF" && next.isRest))) {
-          out.push({ rule: "R11", personId: id, day: d + 1, message: `${nm} ${d2(d)} 上 N，隔天排了 ${effectiveCode(ctx, id, d + 1) || "空白"}` });
+      if (on("R11") && rules.nightNextOnlyNOrOff && s?.category === "N" && d < nd) {
+        const nextCode = scheduling ? effectiveCode(ctx, id, d + 1) : ctx.cell(id, d + 1);
+        const next = sm.get(nextCode);
+        const invalid = scheduling
+          ? !next || !(next.category === "N" || (next.category === "OFF" && next.isRest))
+          : next?.category === "D" && (dt === "holiday" || dayTypeOf(m.ym, d + 1, h) === "holiday");
+        if (invalid) {
+          out.push({ rule: "R11", personId: id, day: d + 1, message: `${nm} ${d2(d)} 上 N，隔天排了 ${nextCode || "空白"}` });
         }
       }
       if (on("R12") && scheduling && pre && pre !== "勿休" && pre !== "勿值" && raw !== pre) {

@@ -6,7 +6,7 @@ import { isNewOn, isNewAllMonth } from "../types";
 import type {
   RosterEntry, HolidayDoc, HolidayDutyDoc, WeekendPointers, Person, Duty84Doc, Duty84Entry, CnyDoc, CnySwap,
 } from "../types";
-import { daysIn, dateStr, dowOf, isHoliday, inCny, addDays, isRestDay, ymOfDate, dayOfDate, cnyDutyRanges } from "../calendar";
+import { daysIn, dateStr, dowOf, isHoliday, inCny, addDays, isRegularWeekendDay, isRestDay, ymOfDate, dayOfDate, cnyDutyRanges } from "../calendar";
 
 export interface Assign { date: string; personId: string; code: string; source: "weekend" | "holiday" | "84" | "cny" }
 
@@ -40,7 +40,6 @@ export interface WeekendInput {
   ym: string;
   roster: RosterEntry[];
   holidays: HolidayDoc;
-  holidayDuty: HolidayDutyDoc;
   start: WeekendPointers;              // 上月最後指派的人
   /** 本月 1 號是週日時，上月最後一天（週六）的週末 N 人選 */
   carrySunN: string | null;
@@ -57,16 +56,10 @@ export function weekendAssigns(inp: WeekendInput): WeekendOutput {
   const isNew = (id: string, date: string) => ymOfDate(date) === ym ? isNewOn(entry.get(id), dayOfDate(date)) : isNewAllMonth(entry.get(id));
   const okD = (date: string) => (id: string) => { const f = entry.get(id)!.flags; return f.active && !f.noD && !isNew(id, date); };
   const okN = (date: string) => (id: string) => { const f = entry.get(id)!.flags; return f.active && !f.noN && !f.nightTransfer && !isNew(id, date); };
-  const lotteryN = (date: string) => inp.holidayDuty[date.slice(0, 4)]?.[date]?.N ?? null;
   const out: Assign[] = [];
   const warnings: string[] = [];
   const end: WeekendPointers = { ...inp.start };
   const nd = daysIn(ym);
-  const isWeekendDay = (date: string, dow: number) => {
-    // 補班日不算週末；國定假日仍算（由抽籤處理）
-    if (h.workdays.includes(date)) return false;
-    return dow === 6 || dow === 0;
-  };
 
   /** skip：另外要避開、但不算「當天已有其他班」的人（週六 D 避開週日 D） */
   function pick(ptr: keyof WeekendPointers, ok: (id: string) => boolean, avoid: Set<string>, label: string, skip?: string | null): string | null {
@@ -77,14 +70,14 @@ export function weekendAssigns(inp: WeekendInput): WeekendOutput {
     return id;
   }
 
-  /** 連值的 N（接續上月週六、或接續國定假日抽籤）當天已有 8-4 等預填時，跳過他改由週末 N 輪序下一位 */
-  function carryN(date: string, n: string | null, why: string): string | null {
+  /** 接續上月週六的 N 遇到當日預填時，由週末輪序下一位接手。 */
+  function carryN(date: string, n: string | null): string | null {
     if (!n) return null;
     const busy = inp.busy(date);
     if (!busy.has(n)) return n;
     const next = nextInOrder(order, end.wkN, x => okN(date)(x) && !busy.has(x));
     if (next) end.wkN = next;
-    warnings.push(`${date} 週末 N 原由${why}連值，但當天已有其他預填，改由輪序下一位`);
+    warnings.push(`${date} 週末 N 原由上月週六 N 連值，但當天已有其他預填，改由輪序下一位`);
     return next;
   }
 
@@ -92,7 +85,7 @@ export function weekendAssigns(inp: WeekendInput): WeekendOutput {
 
   /** 預估週日 D 會輪到誰（週日不排 D 時為 null）；週日在下個月時避開當天全外科預填與連值的 N */
   function sunDOf(sun: string, sat: string): string | null {
-    if (!isWeekendDay(sun, 0) || isHoliday(h, sun) || inCny(h, sun)) return null;
+    if (!isRegularWeekendDay(h, sun)) return null;
     const inMonth = ymOfDate(sun) === ym;
     const n = inMonth ? nOn.get(sun) : nOn.get(sat);
     const avoid = new Set([...inp.busy(sun), ...(n ? [n] : [])]);
@@ -101,51 +94,44 @@ export function weekendAssigns(inp: WeekendInput): WeekendOutput {
   for (let d = 1; d <= nd; d++) {
     const date = dateStr(ym, d);
     const dow = dowOf(ym, d);
-    if (!isWeekendDay(date, dow) || inCny(h, date)) continue;
+    if (!isRegularWeekendDay(h, date)) continue;
 
     if (dow === 6) {
       const sun = addDays(date, 1);
-      const holSat = isHoliday(h, date), holSun = isHoliday(h, sun);
-      if (!holSat && !holSun) {
-        const busy = new Set([...inp.busy(date), ...inp.busy(sun)]);
-        const n = pick("wkN", okN(date), busy, `${date} 週末 N`);
-        if (n) {
-          nOn.set(date, n); nOn.set(sun, n);
-          out.push({ date, personId: n, code: "N", source: "weekend" });
+      // 兩天都走一般週末輪序才連值，另一日的國定假日或春節班獨立安排。
+      const paired = isRegularWeekendDay(h, sun);
+      const busy = new Set([...inp.busy(date), ...(paired ? inp.busy(sun) : [])]);
+      const n = pick("wkN", okN(date), busy, `${date} 週末 N`);
+      if (n) {
+        nOn.set(date, n);
+        out.push({ date, personId: n, code: "N", source: "weekend" });
+        if (paired) {
+          nOn.set(sun, n);
           if (ymOfDate(sun) === ym) out.push({ date: sun, personId: n, code: "N", source: "weekend" });
         }
-      } else if (holSat && !holSun) {
-        const n = ymOfDate(sun) === ym ? carryN(sun, lotteryN(date), "週六國定假日抽籤的 N") : null;
-        if (n) { nOn.set(sun, n); out.push({ date: sun, personId: n, code: "N", source: "weekend" }); }
-      } else if (!holSat && holSun) {
-        const n = carryN(date, lotteryN(sun), "週日國定假日抽籤的 N");
-        if (n) { nOn.set(date, n); out.push({ date, personId: n, code: "N", source: "weekend" }); }
       }
-      if (!holSat) {
-        const avoid = new Set([...inp.busy(date), ...(nOn.has(date) ? [nOn.get(date)!] : [])]);
-        // 六日不連上 D：週六輪到的人若週日也輪到 D，週六往下移一格（輪序直接跳過，兩條輪序因此錯開）
-        const sunD = sunDOf(sun, date);
-        let skip: string | null = null;
-        if (sunD && nextInOrder(order, end.satD, x => okD(date)(x) && !avoid.has(x)) === sunD) {
-          skip = sunD;
-          avoid.add(sunD);
-          warnings.push(`${date} 週六 D 輪到的人週日也輪到 D，改由下一位${ymOfDate(sun) === ym ? "" : "（週日在下個月，依輪序預估，請確認）"}`);
-        }
-        const dd = pick("satD", okD(date), avoid, `${date} 週六 D`, skip);
-        if (dd) out.push({ date, personId: dd, code: "D", source: "weekend" });
+      const avoid = new Set([...inp.busy(date), ...(n ? [n] : [])]);
+      // 六日不連上 D：週六輪到的人若週日也輪到 D，週六往下移一格（輪序直接跳過，兩條輪序因此錯開）
+      const sunD = sunDOf(sun, date);
+      let skip: string | null = null;
+      if (sunD && nextInOrder(order, end.satD, x => okD(date)(x) && !avoid.has(x)) === sunD) {
+        skip = sunD;
+        avoid.add(sunD);
+        warnings.push(`${date} 週六 D 輪到的人週日也輪到 D，改由下一位${ymOfDate(sun) === ym ? "" : "（週日在下個月，依輪序預估，請確認）"}`);
       }
+      const dd = pick("satD", okD(date), avoid, `${date} 週六 D`, skip);
+      if (dd) out.push({ date, personId: dd, code: "D", source: "weekend" });
     } else {
-      const holSun = isHoliday(h, date);
-      if (d === 1 && !holSun) {
-        const sat = addDays(date, -1);
-        const n = carryN(date, isHoliday(h, sat) ? lotteryN(sat) : inp.carrySunN, isHoliday(h, sat) ? "週六國定假日抽籤的 N" : "上月週六 N");
+      if (!isRegularWeekendDay(h, addDays(date, -1))) {
+        const n = pick("wkN", okN(date), inp.busy(date), `${date} 週末 N`);
+        if (n) { nOn.set(date, n); out.push({ date, personId: n, code: "N", source: "weekend" }); }
+      } else if (d === 1) {
+        const n = carryN(date, inp.carrySunN);
         if (n) { nOn.set(date, n); out.push({ date, personId: n, code: "N", source: "weekend" }); }
       }
-      if (!holSun) {
-        const avoid = new Set([...inp.busy(date), ...(nOn.has(date) ? [nOn.get(date)!] : [])]);
-        const dd = pick("sunD", okD(date), avoid, `${date} 週日 D`);
-        if (dd) out.push({ date, personId: dd, code: "D", source: "weekend" });
-      }
+      const avoid = new Set([...inp.busy(date), ...(nOn.has(date) ? [nOn.get(date)!] : [])]);
+      const dd = pick("sunD", okD(date), avoid, `${date} 週日 D`);
+      if (dd) out.push({ date, personId: dd, code: "D", source: "weekend" });
     }
   }
   return { assigns: out, end, warnings };

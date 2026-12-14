@@ -6,7 +6,7 @@ import type {
   MonthDoc, PrebookDoc, Duty84Doc, CnyDoc, DebtRec, NoticeItem, RuleParams, EstDoc, Person, LockInfo, RosterEntry,
 } from "./types";
 import { newId, clone, cellKey, emptyFlags, emptyMonth, CONSTRAINT_MARKS, OPEN_MONTHS, NEAR_MONTHS, isNewOn, carryRoster, BLANK_BY_DAYTYPE } from "./types";
-import { nextYm, prevYm, toYm, ymParts, daysIn, dayTypeOf } from "./calendar";
+import { nextYm, prevYm, toYm, ymParts, daysIn, dayTypeOf, dateStr, isRegularWeekendDay } from "./calendar";
 import { recomputeFrom, startScheduling, cellFnOf, newMonthFrom, type SchedSnapshot, type Notice } from "./engine/prefill";
 import { computeQuotas } from "./engine/quota";
 import { settleDebts } from "./engine/swaps";
@@ -158,10 +158,11 @@ export function opPublish(s: OpsState, ym: string, unresolved: number, actor: st
   }
   const q = computeQuotas({ month: m, holidays: s.holidays, shifts: s.shifts, items: s.quotaItems, cell: cellFnOf(m, s.prebooks[ym]) });
   m.frozenQuotas = q.quotas;
+  m.frozenQuotaExcludesCny = true;
   for (const [k, mk] of Object.entries(q.markers)) m.markers[k] = mk;
   m.status = "published";
   m.publishedAt = now;
-  const debts = settleDebts(s.debts, m, s.quotaItems.filter(i => i.enabled));
+  const debts = settleDebts(s.debts, m, s.quotaItems.filter(i => i.enabled), s.holidays);
   for (const sw of m.swaps ?? []) sw.settled = true;
   let p: OpPatch = { ...emptyPatch(), months: [m], debts };
   const added = debts.length - s.debts.length;
@@ -365,7 +366,7 @@ export function opCreateSwap(s: OpsState, ym: string, day: number, a: string, b:
   const nm = nameFn(s.people);
   const p: OpPatch = { ...emptyPatch(), months: [m] };
   // 發布後的換班不會再經過發布結算，當下就結算欠班
-  if (rec.settled) p.debts = settleDebts(s.debts, { ...m, swaps: [{ ...rec, settled: false }] }, s.quotaItems.filter(i => i.enabled));
+  if (rec.settled) p.debts = settleDebts(s.debts, { ...m, swaps: [{ ...rec, settled: false }] }, s.quotaItems.filter(i => i.enabled), s.holidays);
   p.logs.push({ scope: ym, action: "換班", detail: `${nm(a)} ${md(ym, day)} ${aCode || "空白"} ↔ ${nm(b)} ${bCode || "空白"}${note ? `（${note}）` : ""}`, actor });
   if (m.status === "published") {
     p.notices.push(notice(a, `${md(ym, day)} 你的班 ${aCode || "空白"}→${bCode || "空白"}（與 ${nm(b)} 換班）`, now));
@@ -391,7 +392,7 @@ export function opDeleteSwap(s: OpsState, ym: string, id: string, actor: string)
   const p: OpPatch = { ...emptyPatch(), months: [m], logs: [{ scope: ym, action: "刪除換班", detail: `${nm(sw.a)} ↔ ${nm(sw.b)} ${gone.map(g => md(ym, g.day)).join("、")}`, actor }] };
   // 已結算欠班的換班（發布後）：反向結算抵銷
   const back = gone.filter(g => g.settled).map(g => ({ ...g, aCode: g.bCode, bCode: g.aCode, settled: false }));
-  if (back.length) p.debts = settleDebts(s.debts, { ...m, swaps: back }, s.quotaItems.filter(i => i.enabled));
+  if (back.length) p.debts = settleDebts(s.debts, { ...m, swaps: back }, s.quotaItems.filter(i => i.enabled), s.holidays);
   return p;
 }
 
@@ -563,7 +564,9 @@ export function prefillSwapCells(s: OpsState, ym: string, personId: string, day:
   const dw = new Date(Number(ym.slice(0, 4)), Number(ym.slice(4)) - 1, day).getDay();
   const other = dw === 6 ? day + 1 : dw === 0 ? day - 1 : 0;
   const oc = other >= 1 && other <= daysIn(ym) ? pb?.cells[`${personId}|${other}`] : undefined;
-  if (code === "N" && oc?.src === "sys" && !oc.auto && oc.v === "N") cells.push({ day: other, code: "N" });
+  if (code === "N" && oc?.src === "sys" && !oc.auto && oc.v === "N"
+    && isRegularWeekendDay(s.holidays, dateStr(ym, day))
+    && isRegularWeekendDay(s.holidays, dateStr(ym, other))) cells.push({ day: other, code: "N" });
   return cells.sort((a, b) => a.day - b.day);
 }
 

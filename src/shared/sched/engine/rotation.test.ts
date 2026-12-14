@@ -24,7 +24,7 @@ describe("weekendAssigns（2026-11，1 號是週日）", () => {
   const roster = ["a", "b", "c", "d", "e"].map(id => R(id));
   it("週末 N 連值、三指標各自往下；1 號週日接上月週六 N", () => {
     const r = weekendAssigns({
-      ym: "202611", roster, holidays: emptyHolidays(), holidayDuty: {},
+      ym: "202611", roster, holidays: emptyHolidays(),
       start: { wkN: "a", satD: "c", sunD: "a" }, carrySunN: "a", busy: none,
     });
     expect(fmt(r.assigns)).toEqual([
@@ -39,7 +39,7 @@ describe("weekendAssigns（2026-11，1 號是週日）", () => {
 
   it("同日 D/N 撞人時 D 順延", () => {
     const r = weekendAssigns({
-      ym: "202611", roster, holidays: emptyHolidays(), holidayDuty: {},
+      ym: "202611", roster, holidays: emptyHolidays(),
       start: { wkN: "a", satD: "a", sunD: "c" }, carrySunN: null, busy: none,
     });
     // 11/7：N=b，週六 D 本應 b → 順延為 c
@@ -50,7 +50,7 @@ describe("weekendAssigns（2026-11，1 號是週日）", () => {
   it("六日不連上 D：N 跳過不排 N 的人使週六 D 順延、撞到週日 D 時，週六再往下移一格，之後不再撞", () => {
     const r = weekendAssigns({
       ym: "202611", roster: ["a", "b", "c", "d", "e"].map(id => R(id, id === "c" ? { noN: true } : {})),
-      holidays: emptyHolidays(), holidayDuty: {},
+      holidays: emptyHolidays(),
       start: { wkN: "b", satD: "c", sunD: "c" }, carrySunN: null, busy: none,
     });
     // 11/7：N 跳過 c 為 d；週六 D 本應 d（撞 N）→ e，但週日 D 也是 e → 週六改 a
@@ -63,7 +63,7 @@ describe("weekendAssigns（2026-11，1 號是週日）", () => {
     // 只留 10/31 一個週末（其他週末設為補班日）
     const h = { ...emptyHolidays(), workdays: [3, 4, 10, 11, 17, 18, 24, 25].map(d => `2026-10-${String(d).padStart(2, "0")}`) };
     const r = weekendAssigns({
-      ym: "202610", roster: ["a", "b", "c", "d", "e"].map(id => R(id)), holidays: h, holidayDuty: {},
+      ym: "202610", roster: ["a", "b", "c", "d", "e"].map(id => R(id)), holidays: h,
       start: { wkN: "e", satD: "e", sunD: "a" }, carrySunN: null, busy: none,
     });
     // 10/31 N=a；週六 D 本應 a（撞 N）→ b，但 11/1 週日 D 預估也是 b → 週六改 c
@@ -74,7 +74,7 @@ describe("weekendAssigns（2026-11，1 號是週日）", () => {
   it("不排 N、夜班轉出不進週末 N；不排 D 不進週末 D", () => {
     const ro = [R("a", { noN: true }), R("b", { nightTransfer: true }), R("c", { noD: true }), R("d"), R("e")];
     const r = weekendAssigns({
-      ym: "202611", roster: ro, holidays: emptyHolidays(), holidayDuty: {},
+      ym: "202611", roster: ro, holidays: emptyHolidays(),
       start: { wkN: null, satD: null, sunD: null }, carrySunN: null, busy: none,
     });
     const n = r.assigns.filter(a => a.code === "N").map(a => a.personId);
@@ -83,29 +83,40 @@ describe("weekendAssigns（2026-11，1 號是週日）", () => {
     expect(d.includes("c")).toBe(false);
   });
 
-  it("週日國定假日：該週末 N 不輪（週六 N＝週日抽籤 N），週日 D 不輪，指標不動", () => {
+  it("週日國定假日：週六照常輪 N，週日的指定班只佔用週日", () => {
     const h = emptyHolidays();
     h.days["2026-11-08"] = "測試假日";
-    const duty = { "2026": { "2026-11-08": { D: "e", N: "d" } } };
     const r = weekendAssigns({
-      ym: "202611", roster, holidays: h, holidayDuty: duty,
-      start: { wkN: "a", satD: "c", sunD: "a" }, carrySunN: null, busy: none,
+      ym: "202611", roster, holidays: h,
+      start: { wkN: "a", satD: "c", sunD: "a" }, carrySunN: null,
+      busy: d => d === "2026-11-08" ? new Set(["b", "d"]) : none(),
     });
     const wk = fmt(r.assigns).filter(x => x.startsWith("11-07") || x.startsWith("11-08"));
-    expect(wk).toEqual(["11-07Nd", "11-07De"]); // 週六 D 從 c 往下輪到 d，d 當天上 N，順延為 e
+    expect(wk).toEqual(["11-07Nb", "11-07Dd"]);
     const next = fmt(r.assigns).filter(x => x.startsWith("11-14"));
-    expect(next[0]).toBe("11-14Nb"); // 週末 N 指標未因 11/7–8 前進
+    expect(next[0]).toBe("11-14Nc");
   });
 
   it("連值的 N 當天有 8-4：跳過他，改由週末 N 輪序下一位", () => {
     const r = weekendAssigns({
-      ym: "202611", roster, holidays: emptyHolidays(), holidayDuty: {},
+      ym: "202611", roster, holidays: emptyHolidays(),
       start: { wkN: "a", satD: "c", sunD: "a" }, carrySunN: "a",
       busy: d => (d === "2026-11-01" ? new Set(["a"]) : new Set()),
     });
     expect(fmt(r.assigns).filter(x => x.startsWith("11-01"))).toEqual(["11-01Nb", "11-01Dc"]);
     expect(r.warnings.some(w => w.includes("上月週六 N"))).toBe(true);
     // b 的這一輪已用掉，下一個週末 N 輪到 c
+    expect(fmt(r.assigns).filter(x => x.startsWith("11-07N"))).toEqual(["11-07Nc"]);
+  });
+
+  it("上月最後一天是週六國定假日：本月 1 號週日使用自己的週末 N 輪序", () => {
+    const h = emptyHolidays();
+    h.days["2026-10-31"] = "測試假日";
+    const r = weekendAssigns({
+      ym: "202611", roster, holidays: h,
+      start: { wkN: "a", satD: "c", sunD: "a" }, carrySunN: "a", busy: none,
+    });
+    expect(fmt(r.assigns).filter(x => x.startsWith("11-01"))).toEqual(["11-01Nb", "11-01Dc"]);
     expect(fmt(r.assigns).filter(x => x.startsWith("11-07N"))).toEqual(["11-07Nc"]);
   });
 

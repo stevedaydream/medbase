@@ -116,7 +116,7 @@ export function monthAssigns(
   const lastPrev = prev ? daysIn(prev.ym) : 0;
   const carrySunN = prev && dowOf(prev.ym, lastPrev) === 6 ? prev.weekend.end?.wkN ?? null : null;
   const wk = weekendAssigns({
-    ym: m.ym, roster: m.roster, holidays: s.holidays, holidayDuty: s.holidayDuty,
+    ym: m.ym, roster: m.roster, holidays: s.holidays,
     start: start ?? { wkN: null, satD: null, sunD: null }, carrySunN,
     busy: date => busyMap.get(date) ?? new Set(),
   });

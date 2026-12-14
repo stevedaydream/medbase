@@ -33,6 +33,20 @@ describe("effectiveCode／統計", () => {
     // D12 + N12 + 公假8 + S1×(平日空白) ... 只驗前 7 天之外全為預設
     expect(st.hours).toBeGreaterThan(24);
   });
+  it("春節 D／N 只算班別與工時，一般日仍計入配額", () => {
+    const c = ctxOf({ a: ["D", "N", "D", "N", "OFF"] });
+    c.holidays.cny = [{ from: "2026-11-01", to: "2026-11-03" }];
+    c.holidays.cnyNormal = ["2026-11-02"];
+    const stats = personStats(c, "a");
+    expect(stats.counts).toMatchObject({ D: 0, N: 2, OFF: 1 });
+    expect(stats.byCode).toMatchObject({ D: 2, N: 2 });
+    c.month.status = "published";
+    c.month.frozenQuotas = {};
+    expect(personStats(c, "a").counts.D).toBe(2);
+    c.month.frozenQuotaExcludesCny = true;
+    expect(personStats(c, "a").counts).toEqual(stats.counts);
+    expect(personStats(c, "a").hours).toBe(stats.hours);
+  });
   it("新人獨立排班：不套用個人檢核規則", () => {
     const c = ctxOf({ n: ["", "D", "D", "D", "D", "D", "D", "D"] }, {}, { n: { noStaff: true } });
     expect(validate(c).filter(i => i.personId === "n")).toEqual([]);
@@ -100,11 +114,19 @@ describe("validate", () => {
     expect(rules(is, "R9").map(i => i.message)).toEqual(["a OFF 1／配額 2"]);
     expect(rules(is, "R12").map(i => i.day)).toEqual([2]);
   });
-  it("開放預班月份不檢查連續上班／值班與 N 隔天（空白＝尚未排）", () => {
+  it("開放預班月份不檢查連續上班／值班或一般日的 N 隔天", () => {
     const c = ctxOf({ a: ["OFF", "N", "S1", "S1", "S1", "S1", "S1", "S1", "S1"] });
     c.month.status = "open";
     const is = validate(c);
     expect(["R1", "R2", "R11"].map(r => rules(is, r).length)).toEqual([0, 0, 0]);
+  });
+  it("開放預班即提示週末 N 接隔天國定假日 D", () => {
+    const c = ctxOf({ a: ["", "", "", "", "", "", "N", "D"], b: ["", "", "", "", "", "", "N"] });
+    c.month.status = "open";
+    c.holidays.days["2026-11-08"] = "測試假日";
+    expect(rules(validate(c), "R11")).toEqual([
+      { rule: "R11", personId: "a", day: 8, message: "a 11/7 上 N，隔天排了 D" },
+    ]);
   });
   it("關閉的規則不檢查", () => {
     const c = ctxOf({ a: ["OFF", "N", "S1"] }, { rules: { ...DEFAULT_RULES, disabled: ["R11"] } });

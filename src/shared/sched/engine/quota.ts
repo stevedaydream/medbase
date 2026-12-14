@@ -3,7 +3,7 @@
  * `NoDutyOffQuota` / `PerformHandover`（ADR-014）。
  */
 import { isNewOn, isNewAllMonth, type MonthDoc, type HolidayDoc, type ShiftDef, type QuotaItem, type Flags, type RosterEntry } from "../types";
-import { daysIn, dowOf, isRestDay } from "../calendar";
+import { daysIn, dateStr, dowOf, inCny, isRestDay } from "../calendar";
 import { needOf, allOffSlots, type CellFn } from "./staffing";
 
 export interface QuotaResult {
@@ -85,6 +85,13 @@ export function isEligible(item: QuotaItem, f: Flags): boolean {
   return f.active && !f.noStaff && !item.exclude.some(k => f[k]);
 }
 
+/** 配額目標、實績和欠班用同一組計算日期。 */
+export function quotaIncludesDay(item: QuotaItem, m: MonthDoc, h: HolidayDoc, day: number): boolean {
+  if (item.dow && !item.dow.includes(dowOf(m.ym, day))) return false;
+  const legacyPublished = m.status === "published" && m.frozenQuotas && !m.frozenQuotaExcludesCny;
+  return (item.total !== "D" && item.total !== "N") || !!legacyPublished || !inCny(h, dateStr(m.ym, day));
+}
+
 export interface QuotaInput {
   month: MonthDoc;
   holidays: HolidayDoc;
@@ -105,20 +112,11 @@ export function computeQuotas(inp: QuotaInput): QuotaResult {
   const markers: QuotaResult["markers"] = {};
   const dist: Record<string, DistResult & { eligible: string[]; v: string | null }> = {};
 
-  const inDow = (it: QuotaItem, d: number) => !it.dow || it.dow.includes(dowOf(m.ym, d));
-  function totalOf(it: QuotaItem): number {
-    let t = 0;
-    for (let d = 1; d <= nd; d++) {
-      if (!inDow(it, d)) continue;
-      if (it.total === "OFF") t += offSlots[d - 1];
-      else t += needOf(m, d, h)[it.total];
-    }
-    return t;
-  }
-
+  const days = Array.from({ length: nd }, (_, i) => i + 1);
   const enabled = inp.items.filter(i => i.enabled);
   for (const it of enabled) {
-    const total = totalOf(it);
+    const itemDays = days.filter(d => quotaIncludesDay(it, m, h, d));
+    const total = itemDays.reduce((sum, d) => sum + (it.total === "OFF" ? offSlots[d - 1] : needOf(m, d, h)[it.total]), 0);
     totals[it.id] = total;
     let eligible = m.roster.filter(r => isEligible(it, r.flags)).map(r => r.personId);
     let dividend = total;
@@ -137,7 +135,6 @@ export function computeQuotas(inp: QuotaInput): QuotaResult {
       }
     }
     // 月中併入的新人：依併入後的天數折算，先自總數扣除，其餘照常分給正式人員
-    const itemDays = Array.from({ length: nd }, (_, i) => i + 1).filter(d => inDow(it, d));
     const partial = m.roster.filter(r => r.flags.active && r.flags.noStaff && r.newUntil && !it.exclude.some(k => r.flags[k]))
       .map(r => ({ id: r.personId, w: itemDays.length ? itemDays.filter(d => !isNewOn(r, d)).length / itemDays.length : 0 }));
     if (partial.length) {
