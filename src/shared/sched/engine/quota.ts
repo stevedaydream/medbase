@@ -100,14 +100,13 @@ export interface QuotaInput {
   holidays: HolidayDoc;
   shifts: ShiftDef[];
   items: QuotaItem[];
-  cell: CellFn;                      // 用來算 8-4（離開單位）人數
-  cnyDuty?: (day: number) => number;
+  cell: CellFn;                      // 用來算 8-4 與本組實際春節輪值人數
 }
 
 export function computeQuotas(inp: QuotaInput): QuotaResult {
   const { month: m, holidays: h } = inp;
   const nd = daysIn(m.ym);
-  const offSlots = allOffSlots(m, h, inp.shifts, inp.cell, inp.cnyDuty);
+  const offSlots = allOffSlots(m, h, inp.shifts, inp.cell);
   const fixedOff = holidayCount(m.ym, h);
   const quotas: Record<string, Record<string, number>> = {};
   for (const r of m.roster) if (!isNewAllMonth(r)) quotas[r.personId] = {}; // 整月新人：沒有配額目標

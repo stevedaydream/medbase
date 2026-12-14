@@ -390,8 +390,11 @@ function duty84Assigns(ym, log) {
   return log.filter((e) => ymOfDate(e.date) === ym && e.personId).map((e) => ({ date: e.date, personId: e.personId, code: "8-4", source: "84" }));
 }
 const CNY_NEED = { D: 1, N: 1, S1: 0 };
-function needOf(m, day, h) {
-  if (inCny(h, dateStr(m.ym, day))) return CNY_NEED;
+function needOf(m, day, h, cnyLog) {
+  const date = dateStr(m.ym, day);
+  if (inCny(h, date)) {
+    return CNY_NEED;
+  }
   const dt = dayTypeOf(m.ym, day, h);
   const range = [...m.staffing.ranges].reverse().find((r) => day >= r.from && day <= r.to);
   return (range?.table ?? m.staffing.base)[dt];
@@ -399,22 +402,18 @@ function needOf(m, day, h) {
 function staffIds$1(m, day) {
   return m.roster.filter((r) => r.flags.active && !r.flags.support && !isNewOn(r, day)).map((r) => r.personId);
 }
-function offSlots(m, day, h, shifts, cell, cnyDuty) {
+function offSlots(m, day, h, shifts, cell) {
   const ids = staffIds$1(m, day);
-  const reduce = new Set(shifts.filter((s) => s.reducesOff).map((s) => s.code));
+  const cny = inCny(h, dateStr(m.ym, day));
+  const reduce = new Set(shifts.filter((s) => s.reducesOff || cny && s.staffing && (s.category === "D" || s.category === "N")).map((s) => s.code));
   const away = ids.filter((id) => reduce.has(cell(id, day))).length;
-  let working;
-  if (inCny(h, dateStr(m.ym, day))) {
-    working = cnyDuty ? cnyDuty(day) : CNY_NEED.D + CNY_NEED.N;
-  } else {
-    const n = needOf(m, day, h);
-    working = n.D + n.N + n.S1;
-  }
+  const need = cny ? null : needOf(m, day, h);
+  const working = need ? need.D + need.N + need.S1 : 0;
   const adj = m.staffing.dayAdjust[day] ?? 0;
   return Math.max(0, ids.length - working - away + adj);
 }
-function allOffSlots(m, h, shifts, cell, cnyDuty) {
-  return Array.from({ length: daysIn(m.ym) }, (_, i) => offSlots(m, i + 1, h, shifts, cell, cnyDuty));
+function allOffSlots(m, h, shifts, cell) {
+  return Array.from({ length: daysIn(m.ym) }, (_, i) => offSlots(m, i + 1, h, shifts, cell));
 }
 function distribute(eligible, dividend, v) {
   const values = {};
@@ -477,7 +476,7 @@ function quotaIncludesDay(item, m, h, day) {
 function computeQuotas(inp) {
   const { month: m, holidays: h } = inp;
   const nd = daysIn(m.ym);
-  const offSlots2 = allOffSlots(m, h, inp.shifts, inp.cell, inp.cnyDuty);
+  const offSlots2 = allOffSlots(m, h, inp.shifts, inp.cell);
   const fixedOff = holidayCount(m.ym, h);
   const quotas = {};
   for (const r of m.roster) if (!isNewAllMonth(r)) quotas[r.personId] = {};

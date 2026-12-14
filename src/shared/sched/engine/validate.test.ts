@@ -2,6 +2,8 @@ import { describe, it, expect } from "vitest";
 import { validate, personStats, dayStats, effectiveCode, type GridCtx } from "./validate";
 import { DEFAULT_SHIFTS, DEFAULT_QUOTA_ITEMS, DEFAULT_RULES, emptyFlags, emptyMonth, cellKey, type MonthDoc } from "../types";
 import { emptyHolidays, daysIn } from "../calendar";
+import { computeQuotas } from "./quota";
+import { needOf } from "./staffing";
 
 // 2026-11：1 號週日
 function ctxOf(rows: Record<string, string[]>, opts: Partial<GridCtx> = {}, flags: Record<string, Partial<ReturnType<typeof emptyFlags>>> = {}): GridCtx {
@@ -85,6 +87,25 @@ describe("effectiveCode／統計", () => {
 });
 
 describe("validate", () => {
+  it("春節可休人數只扣當天在本組排 D、N 或 8-4 的人", () => {
+    const c = ctxOf({
+      a: ["OFF", "D", "D", "OFF"],
+      b: ["OFF", "OFF", "N", "OFF"],
+      c: ["OFF", "OFF", "OFF", "8-4"],
+      d: ["OFF", "OFF", "OFF", "OFF"],
+    });
+    c.holidays.cny = [{ from: "2026-11-01", to: "2026-11-04" }];
+    c.offSlots = computeQuotas({ month:c.month, holidays:c.holidays, shifts:c.shifts, items:c.items, cell:c.cell }).offSlots;
+    expect(c.offSlots.slice(0, 4)).toEqual([4, 3, 2, 3]);
+    expect(rules(validate(c), "R8").filter(issue => issue.day! <= 4)).toEqual([]);
+    const log = [
+      { date:"2026-11-01", D:"other-a", N:"other-b" },
+      { date:"2026-11-02", D:"a", N:"other-a" },
+      { date:"2026-11-03", D:"a", N:"b" },
+    ];
+    expect([1,2,3].map(day => needOf(c.month, day, c.holidays, log)))
+      .toEqual([{ D:0, N:0, S1:0 }, { D:1, N:0, S1:0 }, { D:1, N:1, S1:0 }]);
+  });
   it("R1 連續上班 7 天（OFF 才中斷，公假不中斷）", () => {
     const c = ctxOf({ a: ["OFF", "D", "S1", "公假", "S1", "S1", "H3", "N", "N", "OFF"] });
     const r = rules(validate(c), "R1");
