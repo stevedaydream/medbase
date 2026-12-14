@@ -135,7 +135,7 @@ export function planEmpSwap(s: OpsState, inp: EmpSwapInput, reqId: string, actor
       recs.push({ id: newId(), day: d, a, b, aCode, bCode, at: now, by: actor, note: inp.note || KIND_LABELS[kind], req: reqId, settled: true });
     }
     m.swaps = [...(m.swaps ?? []), ...recs];
-    const debts = settleDebts(s.debts, { ...m, swaps: recs.map(r => ({ ...r, settled: false })) }, s.quotaItems.filter(i => i.enabled));
+    const debts = settleDebts(s.debts, { ...m, swaps: recs.map(r => ({ ...r, settled: false })) }, s.quotaItems.filter(i => i.enabled), s.holidays);
     const detail = days.map(x => `${md(ym, x.day)} ${nm(a)} ${x.aCode || "空白"}↔${nm(b)} ${x.bCode || "空白"}`).join("、");
     const patch: OpPatch = { ...emptyPatch(), months: [m], debts };
     const after = applyToState(s, patch);

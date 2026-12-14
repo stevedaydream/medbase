@@ -58,6 +58,22 @@ describe("holidayCount", () => {
   });
 });
 
+it("D／N 配額扣除春節輪值日，提前關病房算春節、一般日例外", () => {
+  const holidays = emptyHolidays();
+  holidays.cny = [{ from: "2027-02-04", to: "2027-02-10" }];
+  holidays.cnyCloseDays = 1;
+  holidays.cnyNormal = ["2027-02-05"];
+  const month = emptyMonth("202702");
+  month.roster = ["a", "b", "c"].map(personId => ({ personId, flags: emptyFlags() }));
+  const input = { month, holidays, shifts: DEFAULT_SHIFTS, items: DEFAULT_QUOTA_ITEMS, cell: () => "" };
+  const result = computeQuotas(input);
+  expect(result.totals).toMatchObject({ D: 22, N: 22 });
+  expect(Object.values(result.quotas).reduce((sum, q) => sum + q.D + q.N, 0)).toBe(44);
+  const legacy = computeQuotas({ ...input, month: { ...month, status: "published", frozenQuotas: {} } });
+  expect(legacy.totals).toMatchObject({ D: 28, N: 28 });
+  expect(result.totals.OFF).toBe(legacy.totals.OFF);
+});
+
 describe("新人獨立排班的配額", () => {
   const R = (id: string, f: Partial<ReturnType<typeof emptyFlags>> = {}, newUntil?: number) => ({ personId: id, flags: { ...emptyFlags(), ...f }, newUntil });
   const run = (roster: MonthDoc["roster"]) => computeQuotas({

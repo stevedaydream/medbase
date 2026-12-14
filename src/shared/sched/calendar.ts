@@ -102,6 +102,11 @@ export function dowOfDate(date: string): number {
 
 export const WEEKDAY_LABEL = ["日", "一", "二", "三", "四", "五", "六"];
 
+export function isRegularWeekendDay(h: HolidayDoc, date: string): boolean {
+  const dow = dowOfDate(date);
+  return (dow === 6 || dow === 0) && !h.workdays.includes(date) && !isHoliday(h, date) && !inCny(h, date);
+}
+
 export function emptyHolidays(): HolidayDoc {
   return { days: {}, workdays: [], cny: [] };
 }

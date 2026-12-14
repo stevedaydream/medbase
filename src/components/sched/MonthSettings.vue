@@ -10,7 +10,7 @@ import { nextInOrder } from "@/shared/sched/engine/rotation";
 import {
   FLAG_DEFS, DAY_TYPES, emptyFlags, clone, type FlagKey, type StaffingTable, type RosterEntry,
 } from "@/shared/sched/types";
-import { daysIn, nextYm, prevYm, dowOf, dateStr, addDays, isHoliday, inCny } from "@/shared/sched/calendar";
+import { daysIn, nextYm, prevYm, dowOf, dateStr, addDays, dayOfDate, ymOfDate, isRegularWeekendDay } from "@/shared/sched/calendar";
 
 const props = defineProps<{ ym: string }>();
 const emit = defineEmits<{ close: []; toast: [msg: string] }>();
@@ -158,7 +158,6 @@ const wkOk = (k: WkKey) => (id: string) => {
   if (!f?.active) return false;
   return k === "wkN" ? !f.noN && !f.nightTransfer : !f.noD;
 };
-/** 本月第一個輪到的人（含手動指定） */
 /** 各輪序在本月第一次輪到的日期（月初週日若接續上月週六的週末 N，不算本月） */
 function wkFirstDate(k: WkKey): string {
   const m = month.value;
@@ -166,16 +165,23 @@ function wkFirstDate(k: WkKey): string {
   const h = store.holidays;
   for (let d = 1; d <= daysIn(m.ym); d++) {
     const date = dateStr(m.ym, d), dw = dowOf(m.ym, d);
-    if (inCny(h, date) || h.workdays.includes(date)) continue;
-    if (k === "wkN" && dw === 6 && !isHoliday(h, date) && !isHoliday(h, addDays(date, 1))) return `${Number(m.ym.slice(4))}/${d}–${Number(m.ym.slice(4))}/${d + 1 > daysIn(m.ym) ? 1 : d + 1}`;
-    if (k === "satD" && dw === 6 && !isHoliday(h, date)) return `${Number(m.ym.slice(4))}/${d}`;
-    if (k === "sunD" && dw === 0 && !isHoliday(h, date)) return `${Number(m.ym.slice(4))}/${d}`;
+    if (!isRegularWeekendDay(h, date)) continue;
+    const label = `${Number(m.ym.slice(4))}/${d}`;
+    if (k === "wkN" && dw === 6) {
+      const sun = addDays(date, 1);
+      return isRegularWeekendDay(h, sun) ? `${label}–${Number(ymOfDate(sun).slice(4))}/${dayOfDate(sun)}` : label;
+    }
+    if (k === "wkN" && dw === 0 && !isRegularWeekendDay(h, addDays(date, -1))) return label;
+    if (k === "satD" && dw === 6) return label;
+    if (k === "sunD" && dw === 0) return label;
   }
   return "";
 }
 const sundayCarry = computed(() => {
   const m = month.value;
-  return !!m && dowOf(m.ym, 1) === 0 && !isHoliday(store.holidays, dateStr(m.ym, 1));
+  if (!m || dowOf(m.ym, 1) !== 0) return false;
+  const sun = dateStr(m.ym, 1);
+  return isRegularWeekendDay(store.holidays, sun) && isRegularWeekendDay(store.holidays, addDays(sun, -1));
 });
 
 function wkFirst(k: WkKey, withOverride = true): string | null {

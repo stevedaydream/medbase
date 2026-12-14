@@ -336,6 +336,7 @@ export interface MonthDoc {
   blankFilled?: { personId: string; day: number; v: string }[];
   markers: Record<string, { v: string | null; x: string | null }>; // 配額項目 → V／X
   frozenQuotas: Record<string, Record<string, number>> | null;     // 發布時定案
+  frozenQuotaExcludesCny?: true;          // 舊版已發布的配額含春節，依原規則顯示與結算
   weekend: { start: WeekendPointers; end: WeekendPointers | null };
   startedAt: string | null;
   publishedAt: string | null;

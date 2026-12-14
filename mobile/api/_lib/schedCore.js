@@ -151,6 +151,14 @@ function ymOfDate(date) {
 function dayOfDate(date) {
   return Number(date.slice(8, 10));
 }
+function dowOfDate(date) {
+  const [y, m, d] = date.split("-").map(Number);
+  return new Date(y, m - 1, d).getDay();
+}
+function isRegularWeekendDay(h, date) {
+  const dow = dowOfDate(date);
+  return (dow === 6 || dow === 0) && !h.workdays.includes(date) && !isHoliday(h, date) && !inCny(h, date);
+}
 function nextInOrder(order, after, ok) {
   const n = order.length;
   if (!n) return null;
@@ -185,15 +193,10 @@ function weekendAssigns(inp) {
     const f = entry.get(id).flags;
     return f.active && !f.noN && !f.nightTransfer && !isNew(id, date);
   };
-  const lotteryN = (date) => inp.holidayDuty[date.slice(0, 4)]?.[date]?.N ?? null;
   const out = [];
   const warnings = [];
   const end = { ...inp.start };
   const nd = daysIn(ym);
-  const isWeekendDay = (date, dow) => {
-    if (h.workdays.includes(date)) return false;
-    return dow === 6 || dow === 0;
-  };
   function pick(ptr, ok, avoid, label, skip) {
     const first = nextInOrder(order, end[ptr], (x) => ok(x) && x !== skip);
     const id = nextInOrder(order, end[ptr], (x) => ok(x) && !avoid.has(x));
@@ -201,18 +204,18 @@ function weekendAssigns(inp) {
     if (id) end[ptr] = id;
     return id;
   }
-  function carryN(date, n, why) {
+  function carryN(date, n) {
     if (!n) return null;
     const busy = inp.busy(date);
     if (!busy.has(n)) return n;
     const next = nextInOrder(order, end.wkN, (x) => okN(date)(x) && !busy.has(x));
     if (next) end.wkN = next;
-    warnings.push(`${date} 週末 N 原由${why}連值，但當天已有其他預填，改由輪序下一位`);
+    warnings.push(`${date} 週末 N 原由上月週六 N 連值，但當天已有其他預填，改由輪序下一位`);
     return next;
   }
   const nOn = /* @__PURE__ */ new Map();
   function sunDOf(sun, sat) {
-    if (!isWeekendDay(sun, 0) || isHoliday(h, sun) || inCny(h, sun)) return null;
+    if (!isRegularWeekendDay(h, sun)) return null;
     const inMonth = ymOfDate(sun) === ym;
     const n = inMonth ? nOn.get(sun) : nOn.get(sat);
     const avoid = /* @__PURE__ */ new Set([...inp.busy(sun), ...n ? [n] : []]);
@@ -221,59 +224,47 @@ function weekendAssigns(inp) {
   for (let d = 1; d <= nd; d++) {
     const date = dateStr(ym, d);
     const dow = dowOf(ym, d);
-    if (!isWeekendDay(date, dow) || inCny(h, date)) continue;
+    if (!isRegularWeekendDay(h, date)) continue;
     if (dow === 6) {
       const sun = addDays(date, 1);
-      const holSat = isHoliday(h, date), holSun = isHoliday(h, sun);
-      if (!holSat && !holSun) {
-        const busy = /* @__PURE__ */ new Set([...inp.busy(date), ...inp.busy(sun)]);
-        const n = pick("wkN", okN(date), busy, `${date} 週末 N`);
-        if (n) {
-          nOn.set(date, n);
+      const paired = isRegularWeekendDay(h, sun);
+      const busy = /* @__PURE__ */ new Set([...inp.busy(date), ...paired ? inp.busy(sun) : []]);
+      const n = pick("wkN", okN(date), busy, `${date} 週末 N`);
+      if (n) {
+        nOn.set(date, n);
+        out.push({ date, personId: n, code: "N", source: "weekend" });
+        if (paired) {
           nOn.set(sun, n);
-          out.push({ date, personId: n, code: "N", source: "weekend" });
           if (ymOfDate(sun) === ym) out.push({ date: sun, personId: n, code: "N", source: "weekend" });
         }
-      } else if (holSat && !holSun) {
-        const n = ymOfDate(sun) === ym ? carryN(sun, lotteryN(date), "週六國定假日抽籤的 N") : null;
-        if (n) {
-          nOn.set(sun, n);
-          out.push({ date: sun, personId: n, code: "N", source: "weekend" });
-        }
-      } else if (!holSat && holSun) {
-        const n = carryN(date, lotteryN(sun), "週日國定假日抽籤的 N");
-        if (n) {
-          nOn.set(date, n);
-          out.push({ date, personId: n, code: "N", source: "weekend" });
-        }
       }
-      if (!holSat) {
-        const avoid = /* @__PURE__ */ new Set([...inp.busy(date), ...nOn.has(date) ? [nOn.get(date)] : []]);
-        const sunD = sunDOf(sun, date);
-        let skip = null;
-        if (sunD && nextInOrder(order, end.satD, (x) => okD(date)(x) && !avoid.has(x)) === sunD) {
-          skip = sunD;
-          avoid.add(sunD);
-          warnings.push(`${date} 週六 D 輪到的人週日也輪到 D，改由下一位${ymOfDate(sun) === ym ? "" : "（週日在下個月，依輪序預估，請確認）"}`);
-        }
-        const dd = pick("satD", okD(date), avoid, `${date} 週六 D`, skip);
-        if (dd) out.push({ date, personId: dd, code: "D", source: "weekend" });
+      const avoid = /* @__PURE__ */ new Set([...inp.busy(date), ...n ? [n] : []]);
+      const sunD = sunDOf(sun, date);
+      let skip = null;
+      if (sunD && nextInOrder(order, end.satD, (x) => okD(date)(x) && !avoid.has(x)) === sunD) {
+        skip = sunD;
+        avoid.add(sunD);
+        warnings.push(`${date} 週六 D 輪到的人週日也輪到 D，改由下一位${ymOfDate(sun) === ym ? "" : "（週日在下個月，依輪序預估，請確認）"}`);
       }
+      const dd = pick("satD", okD(date), avoid, `${date} 週六 D`, skip);
+      if (dd) out.push({ date, personId: dd, code: "D", source: "weekend" });
     } else {
-      const holSun = isHoliday(h, date);
-      if (d === 1 && !holSun) {
-        const sat = addDays(date, -1);
-        const n = carryN(date, isHoliday(h, sat) ? lotteryN(sat) : inp.carrySunN, isHoliday(h, sat) ? "週六國定假日抽籤的 N" : "上月週六 N");
+      if (!isRegularWeekendDay(h, addDays(date, -1))) {
+        const n = pick("wkN", okN(date), inp.busy(date), `${date} 週末 N`);
+        if (n) {
+          nOn.set(date, n);
+          out.push({ date, personId: n, code: "N", source: "weekend" });
+        }
+      } else if (d === 1) {
+        const n = carryN(date, inp.carrySunN);
         if (n) {
           nOn.set(date, n);
           out.push({ date, personId: n, code: "N", source: "weekend" });
         }
       }
-      if (!holSun) {
-        const avoid = /* @__PURE__ */ new Set([...inp.busy(date), ...nOn.has(date) ? [nOn.get(date)] : []]);
-        const dd = pick("sunD", okD(date), avoid, `${date} 週日 D`);
-        if (dd) out.push({ date, personId: dd, code: "D", source: "weekend" });
-      }
+      const avoid = /* @__PURE__ */ new Set([...inp.busy(date), ...nOn.has(date) ? [nOn.get(date)] : []]);
+      const dd = pick("sunD", okD(date), avoid, `${date} 週日 D`);
+      if (dd) out.push({ date, personId: dd, code: "D", source: "weekend" });
     }
   }
   return { assigns: out, end, warnings };
@@ -477,6 +468,11 @@ function holidayCount(ym, h) {
 function isEligible(item, f) {
   return f.active && !f.noStaff && !item.exclude.some((k) => f[k]);
 }
+function quotaIncludesDay(item, m, h, day) {
+  if (item.dow && !item.dow.includes(dowOf(m.ym, day))) return false;
+  const legacyPublished = m.status === "published" && m.frozenQuotas && !m.frozenQuotaExcludesCny;
+  return item.total !== "D" && item.total !== "N" || !!legacyPublished || !inCny(h, dateStr(m.ym, day));
+}
 function computeQuotas(inp) {
   const { month: m, holidays: h } = inp;
   const nd = daysIn(m.ym);
@@ -487,19 +483,11 @@ function computeQuotas(inp) {
   const totals = {};
   const markers = {};
   const dist = {};
-  const inDow = (it, d) => !it.dow || it.dow.includes(dowOf(m.ym, d));
-  function totalOf(it) {
-    let t = 0;
-    for (let d = 1; d <= nd; d++) {
-      if (!inDow(it, d)) continue;
-      if (it.total === "OFF") t += offSlots2[d - 1];
-      else t += needOf(m, d, h)[it.total];
-    }
-    return t;
-  }
+  const days = Array.from({ length: nd }, (_, i) => i + 1);
   const enabled = inp.items.filter((i) => i.enabled);
   for (const it of enabled) {
-    const total = totalOf(it);
+    const itemDays = days.filter((d) => quotaIncludesDay(it, m, h, d));
+    const total = itemDays.reduce((sum, d) => sum + (it.total === "OFF" ? offSlots2[d - 1] : needOf(m, d, h)[it.total]), 0);
     totals[it.id] = total;
     let eligible = m.roster.filter((r2) => isEligible(it, r2.flags)).map((r2) => r2.personId);
     let dividend = total;
@@ -515,7 +503,6 @@ function computeQuotas(inp) {
         v = order.slice(i + 1).concat(order.slice(0, i)).find((id) => eligible.includes(id)) ?? null;
       }
     }
-    const itemDays = Array.from({ length: nd }, (_, i) => i + 1).filter((d) => inDow(it, d));
     const partial = m.roster.filter((r2) => r2.flags.active && r2.flags.noStaff && r2.newUntil && !it.exclude.some((k) => r2.flags[k])).map((r2) => ({ id: r2.personId, w: itemDays.length ? itemDays.filter((d) => !isNewOn(r2, d)).length / itemDays.length : 0 }));
     if (partial.length) {
       const denom = eligible.length + partial.reduce((a, p) => a + p.w, 0);
@@ -622,7 +609,6 @@ function monthAssigns(s, m, prev, cny, log84) {
     ym: m.ym,
     roster: m.roster,
     holidays: s.holidays,
-    holidayDuty: s.holidayDuty,
     start: start ?? { wkN: null, satD: null, sunD: null },
     carrySunN,
     busy: (date) => busyMap.get(date) ?? /* @__PURE__ */ new Set()
@@ -751,22 +737,18 @@ function findPrev(months, ym) {
   const earlier = Object.keys(months).filter((k) => k < ym).sort();
   return earlier.length ? months[earlier[earlier.length - 1]] : void 0;
 }
-function inItem(it, code, ym, day) {
-  if (!code || !it.countShifts.includes(code)) return 0;
-  if (it.dow && !it.dow.includes(dowOf(ym, day))) return 0;
-  return 1;
-}
 function debtSwaps(m) {
   const prefill = new Set((m.prefillSwaps ?? []).map((x) => x.id));
   return (m.swaps ?? []).filter((s) => !prefill.has(s.id));
 }
-function settleDebts(debts, m, items) {
+function settleDebts(debts, m, items, holidays) {
   const out = debts.map((d) => ({ ...d }));
   const pair = /* @__PURE__ */ new Map();
   for (const s of debtSwaps(m)) {
     if (s.settled) continue;
     for (const it of items) {
-      const dA = inItem(it, s.bCode, m.ym, s.day) - inItem(it, s.aCode, m.ym, s.day);
+      if (!quotaIncludesDay(it, m, holidays, s.day)) continue;
+      const dA = Number(!!s.bCode && it.countShifts.includes(s.bCode)) - Number(!!s.aCode && it.countShifts.includes(s.aCode));
       if (!dA) continue;
       const [from, to] = dA < 0 ? [s.a, s.b] : [s.b, s.a];
       const k = `${from}|${to}|${it.id}`, rk = `${to}|${from}|${it.id}`;
@@ -838,8 +820,7 @@ function personStats(ctx, personId) {
     hours += sm.get(eff)?.hours ?? 0;
     if (partial && isNewOn(re, d)) continue;
     for (const it of ctx.items) {
-      if (it.dow && !it.dow.includes(dowOf(ctx.month.ym, d))) continue;
-      if (raw && it.countShifts.includes(raw)) counts[it.id]++;
+      if (raw && it.countShifts.includes(raw) && quotaIncludesDay(it, ctx.month, ctx.holidays, d)) counts[it.id]++;
     }
   }
   return { counts, hours, byCode };
@@ -916,10 +897,12 @@ function validate(ctx) {
       if (on("R10") && scheduling && !eff && (dt === "sunday" || dt === "holiday")) {
         out.push({ rule: "R10", personId: id, day: d, message: `${nm} ${d2(d)} 是${dt === "sunday" ? "週日" : "國定假日"}，不可空白` });
       }
-      if (on("R11") && scheduling && rules.nightNextOnlyNOrOff && s?.category === "N" && d < nd) {
-        const next = sm.get(effectiveCode(ctx, id, d + 1));
-        if (!next || !(next.category === "N" || next.category === "OFF" && next.isRest)) {
-          out.push({ rule: "R11", personId: id, day: d + 1, message: `${nm} ${d2(d)} 上 N，隔天排了 ${effectiveCode(ctx, id, d + 1) || "空白"}` });
+      if (on("R11") && rules.nightNextOnlyNOrOff && s?.category === "N" && d < nd) {
+        const nextCode = scheduling ? effectiveCode(ctx, id, d + 1) : ctx.cell(id, d + 1);
+        const next = sm.get(nextCode);
+        const invalid = scheduling ? !next || !(next.category === "N" || next.category === "OFF" && next.isRest) : next?.category === "D" && (dt === "holiday" || dayTypeOf(m.ym, d + 1, h) === "holiday");
+        if (invalid) {
+          out.push({ rule: "R11", personId: id, day: d + 1, message: `${nm} ${d2(d)} 上 N，隔天排了 ${nextCode || "空白"}` });
         }
       }
       if (on("R12") && scheduling && pre && pre !== "勿休" && pre !== "勿值" && raw !== pre) {
@@ -1062,7 +1045,7 @@ function prefillSwapCells(s, ym, personId, day) {
   const dw = new Date(Number(ym.slice(0, 4)), Number(ym.slice(4)) - 1, day).getDay();
   const other = dw === 6 ? day + 1 : dw === 0 ? day - 1 : 0;
   const oc = other >= 1 && other <= daysIn(ym) ? pb?.cells[`${personId}|${other}`] : void 0;
-  if (code === "N" && oc?.src === "sys" && !oc.auto && oc.v === "N") cells.push({ day: other, code: "N" });
+  if (code === "N" && oc?.src === "sys" && !oc.auto && oc.v === "N" && isRegularWeekendDay(s.holidays, dateStr(ym, day)) && isRegularWeekendDay(s.holidays, dateStr(ym, other))) cells.push({ day: other, code: "N" });
   return cells.sort((a, b) => a.day - b.day);
 }
 const HARD_RULES = ["R1", "R2", "R7", "R8", "R11", "R14"];
@@ -1142,7 +1125,7 @@ function planEmpSwap(s, inp, reqId, actor, now, today) {
       recs.push({ id: newId(), day: d, a, b, aCode, bCode, at: now, by: actor, note: inp.note || KIND_LABELS[kind], req: reqId, settled: true });
     }
     m2.swaps = [...m2.swaps ?? [], ...recs];
-    const debts = settleDebts(s.debts, { ...m2, swaps: recs.map((r) => ({ ...r, settled: false })) }, s.quotaItems.filter((i) => i.enabled));
+    const debts = settleDebts(s.debts, { ...m2, swaps: recs.map((r) => ({ ...r, settled: false })) }, s.quotaItems.filter((i) => i.enabled), s.holidays);
     const detail = days2.map((x) => `${md(ym, x.day)} ${nm(a)} ${x.aCode || "空白"}↔${nm(b)} ${x.bCode || "空白"}`).join("、");
     const patch2 = { ...emptyPatch(), months: [m2], debts };
     const after2 = applyToState(s, patch2);
