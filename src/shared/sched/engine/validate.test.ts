@@ -47,6 +47,20 @@ describe("effectiveCode／統計", () => {
     expect(personStats(c, "a").counts).toEqual(stats.counts);
     expect(personStats(c, "a").hours).toBe(stats.hours);
   });
+  it("春節週六的 OFF 只計入一般 OFF，春節內指定為一般日的週六仍計入 W6", () => {
+    const row = Array(30).fill("");
+    row[6] = row[13] = "OFF";
+    const c = ctxOf({ a: row });
+    c.holidays.cny = [{ from: "2026-11-07", to: "2026-11-14" }];
+    c.holidays.cnyNormal = ["2026-11-14"];
+    expect(personStats(c, "a").counts).toMatchObject({ OFF: 2, W6OFF: 1 });
+    c.month.status = "published";
+    c.month.frozenQuotas = {};
+    c.month.frozenQuotaExcludesCny = true;
+    expect(personStats(c, "a").counts.W6OFF).toBe(2);
+    c.month.frozenW6ExcludesCny = true;
+    expect(personStats(c, "a").counts.W6OFF).toBe(1);
+  });
   it("新人獨立排班：不套用個人檢核規則", () => {
     const c = ctxOf({ n: ["", "D", "D", "D", "D", "D", "D", "D"] }, {}, { n: { noStaff: true } });
     expect(validate(c).filter(i => i.personId === "n")).toEqual([]);

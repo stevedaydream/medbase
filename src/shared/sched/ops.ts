@@ -159,6 +159,7 @@ export function opPublish(s: OpsState, ym: string, unresolved: number, actor: st
   const q = computeQuotas({ month: m, holidays: s.holidays, shifts: s.shifts, items: s.quotaItems, cell: cellFnOf(m, s.prebooks[ym]) });
   m.frozenQuotas = q.quotas;
   m.frozenQuotaExcludesCny = true;
+  m.frozenW6ExcludesCny = true;
   for (const [k, mk] of Object.entries(q.markers)) m.markers[k] = mk;
   m.status = "published";
   m.publishedAt = now;

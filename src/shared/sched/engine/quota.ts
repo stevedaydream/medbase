@@ -88,8 +88,11 @@ export function isEligible(item: QuotaItem, f: Flags): boolean {
 /** 配額目標、實績和欠班用同一組計算日期。 */
 export function quotaIncludesDay(item: QuotaItem, m: MonthDoc, h: HolidayDoc, day: number): boolean {
   if (item.dow && !item.dow.includes(dowOf(m.ym, day))) return false;
-  const legacyPublished = m.status === "published" && m.frozenQuotas && !m.frozenQuotaExcludesCny;
-  return (item.total !== "D" && item.total !== "N") || !!legacyPublished || !inCny(h, dateStr(m.ym, day));
+  const frozen = m.status === "published" && !!m.frozenQuotas;
+  const excludeCny = item.id === "W6OFF"
+    ? !frozen || !!m.frozenW6ExcludesCny
+    : (item.total === "D" || item.total === "N") && (!frozen || !!m.frozenQuotaExcludesCny);
+  return !excludeCny || !inCny(h, dateStr(m.ym, day));
 }
 
 export interface QuotaInput {
