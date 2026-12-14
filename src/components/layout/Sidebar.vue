@@ -229,7 +229,7 @@ onUnmounted(() => {
       >
         <span class="text-sm">{{ ui.resolvedDark ? "☀" : "☾" }}</span>
       </button>
-      <span class="ml-auto text-xs text-muted">v1.3.26</span>
+      <span class="ml-auto text-xs text-muted">v1.3.27</span>
     </div>
 
     <!-- Drag ghost -->
