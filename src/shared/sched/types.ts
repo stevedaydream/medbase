@@ -338,6 +338,7 @@ export interface MonthDoc {
   frozenQuotas: Record<string, Record<string, number>> | null;     // 發布時定案
   frozenQuotaExcludesCny?: true;          // 發布時 D／N 是否依扣除春節的規則定案
   frozenW6ExcludesCny?: true;             // 發布時週六 OFF 配額是否扣除春節
+  frozenOffExcludesCny?: true;            // 發布時一般 OFF 配額是否扣除春節
   weekend: { start: WeekendPointers; end: WeekendPointers | null };
   startedAt: string | null;
   publishedAt: string | null;
