@@ -160,6 +160,7 @@ export function opPublish(s: OpsState, ym: string, unresolved: number, actor: st
   m.frozenQuotas = q.quotas;
   m.frozenQuotaExcludesCny = true;
   m.frozenW6ExcludesCny = true;
+  m.frozenOffExcludesCny = true;
   for (const [k, mk] of Object.entries(q.markers)) m.markers[k] = mk;
   m.status = "published";
   m.publishedAt = now;

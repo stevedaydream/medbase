@@ -74,9 +74,11 @@ export function transferNight(
 }
 
 /** 假日數：週六＋週日＋國定假日，同日不重複（補班日不算） */
-export function holidayCount(ym: string, h: HolidayDoc): number {
+export function holidayCount(ym: string, h: HolidayDoc, excludeCny = false): number {
   let c = 0;
-  for (let d = 1; d <= daysIn(ym); d++) if (isRestDay(ym, d, h)) c++;
+  for (let d = 1; d <= daysIn(ym); d++) {
+    if (isRestDay(ym, d, h) && (!excludeCny || !inCny(h, dateStr(ym, d)))) c++;
+  }
   return c;
 }
 
@@ -85,14 +87,18 @@ export function isEligible(item: QuotaItem, f: Flags): boolean {
   return f.active && !f.noStaff && !item.exclude.some(k => f[k]);
 }
 
+function excludesCny(m: MonthDoc, frozenPolicy?: true): boolean {
+  return m.status !== "published" || !m.frozenQuotas || !!frozenPolicy;
+}
+
 /** 配額目標、實績和欠班用同一組計算日期。 */
 export function quotaIncludesDay(item: QuotaItem, m: MonthDoc, h: HolidayDoc, day: number): boolean {
   if (item.dow && !item.dow.includes(dowOf(m.ym, day))) return false;
-  const frozen = m.status === "published" && !!m.frozenQuotas;
-  const excludeCny = item.id === "W6OFF"
-    ? !frozen || !!m.frozenW6ExcludesCny
-    : (item.total === "D" || item.total === "N") && (!frozen || !!m.frozenQuotaExcludesCny);
-  return !excludeCny || !inCny(h, dateStr(m.ym, day));
+  if (!inCny(h, dateStr(m.ym, day))) return true;
+  if (item.id === "OFF") return !excludesCny(m, m.frozenOffExcludesCny);
+  if (item.id === "W6OFF") return !excludesCny(m, m.frozenW6ExcludesCny);
+  if (item.total === "D" || item.total === "N") return !excludesCny(m, m.frozenQuotaExcludesCny);
+  return true;
 }
 
 export interface QuotaInput {
@@ -107,7 +113,7 @@ export function computeQuotas(inp: QuotaInput): QuotaResult {
   const { month: m, holidays: h } = inp;
   const nd = daysIn(m.ym);
   const offSlots = allOffSlots(m, h, inp.shifts, inp.cell);
-  const fixedOff = holidayCount(m.ym, h);
+  const fixedOff = holidayCount(m.ym, h, excludesCny(m, m.frozenOffExcludesCny));
   const quotas: Record<string, Record<string, number>> = {};
   for (const r of m.roster) if (!isNewAllMonth(r)) quotas[r.personId] = {}; // 整月新人：沒有配額目標
   const totals: Record<string, number> = {};

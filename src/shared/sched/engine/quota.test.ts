@@ -58,7 +58,7 @@ describe("holidayCount", () => {
   });
 });
 
-it("D／N 和 W6 配額扣除春節輪值日，提前關病房算春節、一般日例外", () => {
+it("D／N、OFF 和 W6 配額扣除春節輪值日，提前關病房算春節、一般日例外", () => {
   const holidays = emptyHolidays();
   holidays.cny = [{ from: "2027-02-04", to: "2027-02-10" }];
   holidays.cnyCloseDays = 1;
@@ -71,14 +71,17 @@ it("D／N 和 W6 配額扣除春節輪值日，提前關病房算春節、一般
   expect(Object.values(result.quotas).reduce((sum, q) => sum + q.D + q.N, 0)).toBe(44);
   const legacy = computeQuotas({ ...input, month: { ...month, status: "published", frozenQuotas: {} } });
   expect(legacy.totals).toMatchObject({ D: 28, N: 28 });
-  expect(result.totals.OFF).toBe(legacy.totals.OFF);
+  const cnyDays = [3, 4, 6, 7, 8, 9];
+  expect(result.totals.OFF).toBe(legacy.totals.OFF - cnyDays.reduce((sum, day) => sum + result.offSlots[day - 1], 0));
+  expect(result.fixedOff).toBe(legacy.fixedOff - 2); // 春節輪值期間的週六、週日
+  expect(result.offSlots).toEqual(legacy.offSlots);
   expect(result.offSlots[5]).toBeGreaterThan(0);
   expect(result.totals.W6OFF).toBe(legacy.totals.W6OFF - result.offSlots[5]);
   expect(Object.values(result.quotas).reduce((sum, q) => sum + q.W6OFF, 0)).toBe(result.totals.W6OFF);
   const publishedWithDnRule = computeQuotas({
     ...input, month: { ...month, status: "published", frozenQuotas: {}, frozenQuotaExcludesCny: true },
   });
-  expect(publishedWithDnRule.totals).toMatchObject({ D: 22, N: 22, W6OFF: legacy.totals.W6OFF });
+  expect(publishedWithDnRule.totals).toMatchObject({ D: 22, N: 22, OFF: legacy.totals.OFF, W6OFF: legacy.totals.W6OFF });
 });
 
 describe("新人獨立排班的配額", () => {

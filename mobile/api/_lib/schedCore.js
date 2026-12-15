@@ -459,25 +459,32 @@ function transferNight(nEligible, transfer, nVals, dVals, x) {
   }
   return last ?? x;
 }
-function holidayCount(ym, h) {
+function holidayCount(ym, h, excludeCny = false) {
   let c = 0;
-  for (let d = 1; d <= daysIn(ym); d++) if (isRestDay(ym, d, h)) c++;
+  for (let d = 1; d <= daysIn(ym); d++) {
+    if (isRestDay(ym, d, h) && (!excludeCny || !inCny(h, dateStr(ym, d)))) c++;
+  }
   return c;
 }
 function isEligible(item, f) {
   return f.active && !f.noStaff && !item.exclude.some((k) => f[k]);
 }
+function excludesCny(m, frozenPolicy) {
+  return m.status !== "published" || !m.frozenQuotas || !!frozenPolicy;
+}
 function quotaIncludesDay(item, m, h, day) {
   if (item.dow && !item.dow.includes(dowOf(m.ym, day))) return false;
-  const frozen = m.status === "published" && !!m.frozenQuotas;
-  const excludeCny = item.id === "W6OFF" ? !frozen || !!m.frozenW6ExcludesCny : (item.total === "D" || item.total === "N") && (!frozen || !!m.frozenQuotaExcludesCny);
-  return !excludeCny || !inCny(h, dateStr(m.ym, day));
+  if (!inCny(h, dateStr(m.ym, day))) return true;
+  if (item.id === "OFF") return !excludesCny(m, m.frozenOffExcludesCny);
+  if (item.id === "W6OFF") return !excludesCny(m, m.frozenW6ExcludesCny);
+  if (item.total === "D" || item.total === "N") return !excludesCny(m, m.frozenQuotaExcludesCny);
+  return true;
 }
 function computeQuotas(inp) {
   const { month: m, holidays: h } = inp;
   const nd = daysIn(m.ym);
   const offSlots2 = allOffSlots(m, h, inp.shifts, inp.cell);
-  const fixedOff = holidayCount(m.ym, h);
+  const fixedOff = holidayCount(m.ym, h, excludesCny(m, m.frozenOffExcludesCny));
   const quotas = {};
   for (const r of m.roster) if (!isNewAllMonth(r)) quotas[r.personId] = {};
   const totals = {};
