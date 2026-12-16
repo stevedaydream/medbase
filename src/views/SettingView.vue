@@ -8,6 +8,7 @@ import { checkCloudVersions, requestImmediateSync } from "@/composables/useSyncM
 import { check as checkUpdate } from "@tauri-apps/plugin-updater";
 import { relaunch } from "@tauri-apps/plugin-process";
 import { getVersion } from "@tauri-apps/api/app";
+import SpotlightSettings from "@/components/SpotlightSettings.vue";
 
 const cloud = useCloudSettings();
 onMounted(() => cloud.load());
@@ -532,6 +533,8 @@ async function pullSettingsFromCloud() {
         </p>
       </div>
     </section>
+
+    <SpotlightSettings id="spotlight" />
 
     <!-- ── 班表相關後端設定（管理員解鎖）────────────────────────────── -->
     <!-- 鎖定提示 -->

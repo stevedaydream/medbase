@@ -9,6 +9,38 @@ export interface SearchHit {
   keywords?: string;     // 只用來比對、不顯示的關鍵字與摘要
   route: string;         // 點擊後前往（含 ?focus= 直接選中）
   copy?: { text: string; label: string };
+  /** 全域搜尋小視窗的右側預覽：選到這筆時才讀，沒有就只顯示標題與副標 */
+  preview?: () => Promise<SearchPreview>;
+}
+
+/** 預覽內容：欄位（可複製）、分段清單（每行可複製，例如醫囑）、純文字備註 */
+export interface SearchPreview {
+  fields?: { label: string; value: string; copy?: boolean }[];
+  sections?: { title: string; lines: string[] }[];
+  text?: string;
+}
+
+/** 預覽用小工具：JSON 陣列字串轉成字串清單（醫囑欄位多為 JSON） */
+export function jsonLines(v: string | null | undefined): string[] {
+  if (!v) return [];
+  try {
+    const arr = JSON.parse(v);
+    return Array.isArray(arr) ? arr.map(x => (typeof x === "string" ? x : JSON.stringify(x))).filter(s => s.trim()) : [];
+  } catch {
+    return v.split(/\r?\n/).filter(s => s.trim());
+  }
+}
+
+/** 預覽用小工具：備忘錄等富文字轉純文字 */
+export function htmlToText(html: string | null | undefined): string {
+  if (!html) return "";
+  return html
+    .replace(/<\/(p|div|li|h[1-6])>|<br\s*\/?>/gi, "\n")
+    .replace(/<li[^>]*>/gi, "• ")
+    .replace(/<[^>]+>/g, "")
+    .replace(/&nbsp;/g, " ").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
 }
 
 export interface SearchProvider {

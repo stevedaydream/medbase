@@ -19,6 +19,7 @@ export default {
         type: "手冊", label: e.name, sub: [SECTION_LABELS[e.spec.section], e.spec.category].filter(Boolean).join(" · "),
         keywords: e.spec.keywords.join(" "),
         route: `/care?tab=${TAB_OF[e.spec.section] ?? "symptom"}&e=${encodeURIComponent(e.uid)}`,
+        preview: async () => ({ sections: e.spec.blocks.map(b => ({ title: b.title || "內容", lines: b.items })) }),
       })),
     ];
   },

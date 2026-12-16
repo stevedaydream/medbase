@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { PROVIDERS } from "./index";
-import { SEARCH_EXCLUDED, scoreHit, searchHits, focusRoute, type SearchHit } from "./types";
+import { SEARCH_EXCLUDED, scoreHit, searchHits, focusRoute, jsonLines, htmlToText, type SearchHit } from "./types";
 import { ALL_GROUP_TABLES } from "@/utils/backupRegistry";
 
 describe("全域搜尋來源", () => {
@@ -46,5 +46,16 @@ describe("排序與篩選", () => {
   });
   it("focusRoute 帶 tab 與 focus", () => {
     expect(focusRoute("/sets", "sdm", "u1", { tab: "sdm" })).toBe("/sets?tab=sdm&focus=sdm%3Au1");
+  });
+});
+
+describe("搜尋小視窗預覽工具", () => {
+  it("jsonLines：JSON 陣列轉清單，非 JSON 依行拆，空值回空陣列", () => {
+    expect(jsonLines('["NPO since MN", "", "Cefazolin 1g IVD Q6H"]')).toEqual(["NPO since MN", "Cefazolin 1g IVD Q6H"]);
+    expect(jsonLines("第一步\n\n第二步")).toEqual(["第一步", "第二步"]);
+    expect(jsonLines(null)).toEqual([]);
+  });
+  it("htmlToText：段落換行、清單加點、去除標籤與實體", () => {
+    expect(htmlToText("<p>教授W3中午不接受會診</p><ul><li>A &amp; B</li></ul>")).toBe("教授W3中午不接受會診\n• A & B");
   });
 });

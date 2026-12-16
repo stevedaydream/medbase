@@ -340,7 +340,11 @@ onTableSynced("physicians", loadSets);
                 </h3>
                 <div v-for="m in sec.items" :key="m.hospital_code"
                   class="item-row px-4 py-3 border-b border-hairline last:border-0 hover:bg-accent/5 focus-within:bg-accent/5">
-                  <HospitalCode :code="m.hospital_code" class="justify-self-start break-all" @message="showSyncToast" />
+                  <!-- 院內碼與「加入套組」上下分開，避免要複製時誤按 -->
+                  <div class="flex flex-col items-start gap-3">
+                    <HospitalCode :code="m.hospital_code" class="break-all text-base!" @message="showSyncToast" />
+                    <button class="text-xs font-semibold text-accent cursor-pointer hover:underline" @click="setsPanel?.quickAdd(m)">＋加入套組</button>
+                  </div>
                   <div class="item-name min-w-0 break-words">
                     <p class="font-semibold">{{ m.name_zh || m.name_en || '—' }}</p>
                     <p v-if="m.name_zh && m.name_en" class="text-sm text-muted">{{ m.name_en }}</p>
@@ -353,7 +357,6 @@ onTableSynced("physicians", loadSets);
                   <div class="item-price text-right">
                     <strong class="tabular-nums">{{ m.price != null ? '$' + m.price.toLocaleString() : '未定價' }}</strong>
                     <p v-if="m.unit" class="text-xs text-muted">單位 {{ m.unit }}</p>
-                    <button class="text-xs font-semibold text-accent cursor-pointer hover:underline" @click="setsPanel?.quickAdd(m)">＋加入套組</button>
                   </div>
                 </div>
               </section>

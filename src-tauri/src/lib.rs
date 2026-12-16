@@ -1,4 +1,5 @@
 mod backup;
+mod spotlight;
 
 /// 電腦名稱（垃圾桶記錄在哪一台刪除，ADR-028）
 #[tauri::command]
@@ -117,7 +118,18 @@ pub fn run() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_http::init())
+        .plugin(spotlight::shortcut_plugin())
+        .manage(spotlight::SpotlightKey::default())
+        .setup(|app| {
+            spotlight::setup_tray(app.handle())?;
+            Ok(())
+        })
+        .on_window_event(spotlight::on_window_event)
         .invoke_handler(tauri::generate_handler![
+            spotlight::set_spotlight_shortcut,
+            spotlight::set_close_to_tray,
+            spotlight::hide_spotlight,
+            spotlight::spotlight_open_main,
             reload_ahk,
             close_other_ahk,
             machine_name,

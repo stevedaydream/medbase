@@ -103,6 +103,13 @@ export default defineConfig(async () => ({
     },
   },
 
+  // 第二個入口：全域搜尋小視窗（Tauri 的 spotlight 視窗載入 spotlight.html）
+  build: {
+    rollupOptions: {
+      input: { main: resolve(__dirname, "index.html"), spotlight: resolve(__dirname, "spotlight.html") },
+    },
+  },
+
   // Vite options tailored for Tauri development and only applied in `tauri dev` or `tauri build`
   //
   // 1. prevent Vite from obscuring rust errors

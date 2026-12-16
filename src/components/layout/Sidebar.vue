@@ -1,16 +1,14 @@
 <script setup lang="ts">
 import { ref, watch, onMounted, onUnmounted } from "vue";
 import { useRoute, useRouter } from "vue-router";
-import { useUiSettings } from "@/stores/uiSettings";
 import UiIcon from "@/shared/UiIcon.vue";
 import NpDutySidebarCard from "@/components/NpDutySidebarCard.vue";
 import MobileQrDialog from "@/components/MobileQrDialog.vue";
+import ThemeToggle from "@/components/ThemeToggle.vue";
 
-const emit = defineEmits<{ "enter-compact": [] }>();
 
 const route  = useRoute();
 const router = useRouter();
-const ui     = useUiSettings();
 
 // 手機版 QR code：側欄按鈕或 Ctrl+K（任一頁加 ?show=mobile-qr）開啟
 const showMobileQr = ref(false);
@@ -143,13 +141,14 @@ onUnmounted(() => {
 <template>
   <aside class="flex flex-col w-[clamp(210px,12rem,254px)] shrink-0 h-screen overflow-y-auto border-r bg-surface border-hairline relative">
 
-    <div class="flex items-center h-16 px-2 shrink-0">
+    <div class="flex items-center gap-0.5 h-16 pl-1.5 pr-2 shrink-0">
       <button type="button" @click="showMobileQr = true"
         title="顯示手機版安裝 QR code" aria-label="MedBase，開啟手機版 QR code"
-        class="flex w-full items-center gap-2 rounded-lg p-2 text-xl font-bold text-fg hover:bg-accent/10 focus-visible:outline-accent cursor-pointer">
-        <UiIcon name="care" class="size-8 p-1 rounded-lg bg-accent text-white" />
+        class="flex flex-1 min-w-0 items-center gap-1.5 rounded-lg p-1.5 text-xl font-bold text-fg hover:bg-accent/10 focus-visible:outline-accent cursor-pointer">
+        <UiIcon name="care" class="size-8 p-1 rounded-lg bg-accent text-white shrink-0" />
         MedBase
       </button>
+      <ThemeToggle />
     </div>
     <NpDutySidebarCard class="mx-3 shrink-0" />
 
@@ -208,23 +207,8 @@ onUnmounted(() => {
     </details>
     <MobileQrDialog v-if="showMobileQr" @close="showMobileQr = false" />
 
-    <!-- 收合按鈕 + 版本號 -->
+    <!-- 版本號 -->
     <div class="px-3 pb-3 flex items-center gap-2">
-      <button
-        @click="emit('enter-compact')"
-        title="精簡模式（吸附右側）"
-        class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs text-muted hover:bg-elevated hover:text-fg-secondary transition-colors"
-      >
-        <span class="text-sm">⇥</span>
-        <span>精簡模式</span>
-      </button>
-      <button
-        @click="ui.toggleTheme()"
-        :title="ui.resolvedDark ? '切換為淺色' : '切換為深色'"
-        class="px-2 py-1.5 rounded-lg text-xs text-muted hover:bg-elevated hover:text-fg-secondary transition-colors"
-      >
-        <span class="text-sm">{{ ui.resolvedDark ? "☀" : "☾" }}</span>
-      </button>
       <span class="ml-auto text-xs text-muted">v1.3.28</span>
     </div>
 

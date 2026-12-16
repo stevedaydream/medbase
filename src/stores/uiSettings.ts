@@ -26,6 +26,8 @@ export const THEME_LABELS: Record<Theme, string> = {
   system: "跟隨系統",
 };
 
+export const DEFAULT_SPOTLIGHT_SHORTCUT = "Ctrl+Alt+K";
+
 const darkQuery = window.matchMedia("(prefers-color-scheme: dark)");
 
 export const useUiSettings = defineStore("uiSettings", () => {
@@ -35,6 +37,13 @@ export const useUiSettings = defineStore("uiSettings", () => {
   const theme = ref<Theme>(
     (localStorage.getItem("ui-theme") as Theme | null) ?? "light"
   );
+
+  /** 全域搜尋小視窗的熱鍵（Tauri 格式，例如 Ctrl+Alt+K）；空字串＝停用。主視窗內的 Ctrl+K 不受影響 */
+  const spotlightShortcut = ref(localStorage.getItem("spotlight-shortcut") ?? DEFAULT_SPOTLIGHT_SHORTCUT);
+  /** 按主視窗的 X 時縮到系統匣，熱鍵仍可叫出搜尋 */
+  const closeToTray = ref(localStorage.getItem("close-to-tray") !== "0");
+  watch(spotlightShortcut, v => localStorage.setItem("spotlight-shortcut", v));
+  watch(closeToTray, v => localStorage.setItem("close-to-tray", v ? "1" : "0"));
 
   /** 目前實際套用的是不是深色（把 system 解析成具體值後的結果） */
   const resolvedDark = ref(false);
@@ -76,5 +85,5 @@ export const useUiSettings = defineStore("uiSettings", () => {
     applyTheme();
   }
 
-  return { fontSize, theme, resolvedDark, toggleTheme, load };
+  return { fontSize, theme, resolvedDark, spotlightShortcut, closeToTray, toggleTheme, load };
 });

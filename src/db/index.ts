@@ -30,8 +30,12 @@ export async function dbWrite(sql: string, params?: unknown[]): Promise<import("
   }
 }
 
+/** 全域搜尋小視窗（spotlight.html）：只讀，沿用主視窗已開好的連線，不重跑建表與種子資料 */
+const IS_SPOTLIGHT = typeof location !== "undefined" && location.pathname.endsWith("spotlight.html");
+
 export async function getDb(): Promise<Database> {
   if (db) return db;
+  if (IS_SPOTLIGHT && !IS_WEB_DEV) return (db = Database.get("sqlite:medbase.db"));
   // 同時多處呼叫時共用同一次開啟：避免重複開檔，也避免有人拿到還沒建完表的連線
   // （網頁開發版若各自開啟，會變成好幾份互不相通的資料庫副本）
   opening ??= (async () => {
