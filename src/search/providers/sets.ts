@@ -11,7 +11,7 @@ export default {
       "SELECT s.id, s.name, s.surgery_type, COALESCE(p.name, '') AS doctor FROM sets s LEFT JOIN physicians p ON s.physician_id = p.id");
     return rows.map(r => ({
       type: "套組", label: r.name, sub: [r.surgery_type, r.doctor].filter(Boolean).join(" · "),
-      route: focusRoute("/sets", "sets", r.id, { tab: "sets" }),
+      route: focusRoute("/items", "sets", r.id, { tab: "sets" }),
     }));
   },
 } satisfies SearchProvider;

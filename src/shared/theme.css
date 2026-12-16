@@ -8,7 +8,7 @@
    覆寫。組件只使用語義名稱（bg-surface / text-muted / border-hairline），
    不再直接寫 slate-950 這類色階，因此換主題不需要動任何組件。
 
-   文字三階全部通過 WCAG AA 4.5:1（實測最低 5.19:1）：
+   文字三階的對比目標為 WCAG AA 4.5:1：
      text-fg           主標題、欄位值、主要內容
      text-fg-secondary 說明文、次要欄位
      text-muted        標籤、單位、時間戳
@@ -27,9 +27,9 @@
   --color-raised:       #e2e8f0;
 
   /* 文字三階 */
-  --color-fg:           #0f172a;
-  --color-fg-secondary: #334155;
-  --color-muted:        #556374;
+  --color-fg:           #070e1c;
+  --color-fg-secondary: #233247;
+  --color-muted:        #405065;
 
   /* 分隔線與疊層：淺色時為深色、深色時為淺色，兩者必須反轉 */
   --color-hairline:     rgb(15 23 42 / 0.10);

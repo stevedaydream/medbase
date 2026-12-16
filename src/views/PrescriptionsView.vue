@@ -1,7 +1,9 @@
 <script setup lang="ts">
-import { ref, computed, onMounted } from "vue";
+import UiIcon from "@/shared/UiIcon.vue";
+import { onClickOutside } from "@vueuse/core";
+import { ref, computed, onMounted, watch } from "vue";
 import { useFocusFromRoute } from "@/composables/useFocusFromRoute";
-import { getDb } from "@/db";
+import { getDb, dbWrite } from "@/db";
 import { touchTable, markDeletedById, onTableSynced } from "@/composables/useTableSync";
 import CloudSyncButtons from "@/components/CloudSyncButtons.vue";
 
@@ -63,9 +65,24 @@ function parseSteps(s: string | null): string[] {
   try { return JSON.parse(s ?? "[]") ?? []; } catch { return []; }
 }
 
-function copySteps() {
+const actions = ref<HTMLDetailsElement>();
+function closeActions() {
+  if (actions.value) actions.value.open = false;
+}
+onClickOutside(actions, closeActions);
+watch(selected, closeActions);
+watch([filtered, selected], ([matches, current]) => {
+  if (current && !matches.some(item => item.id === current.id)) selected.value = null;
+});
+
+async function copySteps() {
   if (!selected.value) return;
-  navigator.clipboard.writeText(parseSteps(selected.value.orders).join("\n"));
+  try {
+    await navigator.clipboard.writeText(parseSteps(selected.value.orders).join("\n"));
+    toast("已複製步驟");
+  } catch {
+    toast("複製失敗，請手動選取步驟");
+  }
 }
 
 function openAdd() {
@@ -88,17 +105,16 @@ function openEdit() {
 }
 
 async function save() {
-  const db = await getDb();
   const stepsJson = JSON.stringify(
     form.value.orders.split("\n").map((s) => s.trim()).filter(Boolean)
   );
   if (modalMode.value === "add") {
-    await db.execute(
+    await dbWrite(
       "INSERT INTO prescriptions (name, category, indication, orders, notes) VALUES (?,?,?,?,?)",
       [form.value.name, form.value.category, form.value.indication, stepsJson, form.value.notes]
     );
   } else {
-    await db.execute(
+    await dbWrite(
       "UPDATE prescriptions SET name=?, category=?, indication=?, orders=?, notes=? WHERE id=?",
       [form.value.name, form.value.category, form.value.indication, stepsJson, form.value.notes, selected.value!.id]
     );
@@ -112,9 +128,8 @@ async function save() {
 
 async function deleteSelected() {
   if (!selected.value) return;
-  const db = await getDb();
   await markDeletedById("prescriptions", selected.value.id);
-  await db.execute("DELETE FROM prescriptions WHERE id=?", [selected.value.id]);
+  await dbWrite("DELETE FROM prescriptions WHERE id=?", [selected.value.id]);
   selected.value = null;
   showDeleteConfirm.value = false;
   await reload();
@@ -127,98 +142,89 @@ const stepCount = computed(() =>
 </script>
 
 <template>
-  <div class="accent-teal flex gap-6 h-full p-1 overflow-hidden">
+  <div class="sets-workspace">
 
     <!-- ── 左側列表 ─────────────────────────────── -->
-    <div class="flex flex-col w-80 shrink-0 bg-sunken border border-hairline rounded-2xl p-4 shadow-xl overflow-hidden">
+    <div class="sets-list">
       <!-- Search & Add -->
       <div class="flex gap-2 mb-3 shrink-0">
-        <div class="relative flex-1">
-          <span class="absolute left-3.5 top-2.5 text-muted text-xs">🔍</span>
-          <input
-            v-model="search"
-            placeholder="搜尋名稱、分類…"
-            class="w-full pl-9 pr-3.5 py-2 text-xs rounded-xl bg-sunken border border-hairline text-fg placeholder-muted focus:outline-none focus:border-warning/50 focus:shadow-[0_0_12px_rgba(245,158,11,0.15)] transition-all font-bold"
-          />
+        <div class="relative flex-1 min-w-0">
+          <UiIcon name="search" class="absolute left-2 top-2.5 text-muted pointer-events-none" />
+          <input v-model="search" type="search" aria-label="搜尋處方" placeholder="搜尋名稱、分類…"
+            class="w-full pl-8 pr-1" />
         </div>
         <button @click="openAdd"
-          class="w-9 h-9 rounded-xl bg-warning border border-warning/30 text-white text-lg font-black hover:bg-warning active:scale-95 transition-all flex items-center justify-center cursor-pointer shrink-0"
-          title="新增藥物配製參考">＋</button>
+          title="新增藥物配製參考">＋新增</button>
+      </div>
+      <div class="flex flex-wrap items-center justify-between gap-1 mb-2">
+        <p class="text-muted text-xs">{{ filtered.length }} 筆資料</p>
+        <CloudSyncButtons table="prescriptions" @synced="onSynced" @message="toast" />
       </div>
 
-      <p class="text-muted text-xs font-black mb-2 px-1">{{ filtered.length }} 筆資料</p>
-
-      <!-- Sync Actions -->
-      <CloudSyncButtons class="mb-3 shrink-0" table="prescriptions" @synced="onSynced" @message="toast" />
-
       <!-- List Container -->
-      <div class="flex-1 overflow-y-auto space-y-1.5 pr-1 custom-scrollbar">
+      <div class="flex-1 overflow-y-auto divide-y divide-hairline custom-scrollbar">
         <div v-if="filtered.length === 0" class="text-muted text-xs text-center py-10 italic">無資料</div>
         <button v-for="m in filtered" :key="m.id" :data-focus-id="`prescriptions:${m.id}`" @click="selected = m"
-          class="w-full text-left px-3.5 py-3 rounded-xl border transition-all cursor-pointer"
+          class="w-full text-left px-3 py-3 transition-all cursor-pointer"
           :class="selected?.id === m.id
-            ? 'bg-warning/10 border-warning/40 text-warning shadow-[0_0_12px_rgba(245,158,11,0.08)]'
-            : 'bg-sunken border-hairline text-fg-secondary hover:text-fg hover:bg-surface/40 hover:border-hairline'">
-          <div class="font-black text-xs text-fg truncate">{{ m.name }}</div>
+            ? 'bg-accent/10 rounded-lg text-accent shadow-[inset_3px_0_var(--color-accent)]'
+            : 'text-fg hover:bg-surface'">
+          <div class="font-semibold text-base break-words">{{ m.name }}</div>
           <div class="flex items-center gap-1.5 mt-1.5">
-            <span class="text-2xs font-bold bg-surface px-1.5 py-0.5 rounded text-muted border border-hairline font-mono">{{ m.category }}</span>
-            <span v-if="m.indication" class="text-2xs text-muted truncate flex-1 font-mono font-medium">{{ m.indication }}</span>
+            <span class="text-xs text-muted">{{ m.category }}</span>
+            <span v-if="m.indication" class="text-xs text-muted truncate flex-1 font-medium">{{ m.indication }}</span>
           </div>
         </button>
       </div>
     </div>
 
     <!-- ── 右側詳情 ─────────────────────────────── -->
-    <div class="flex-1 rounded-2xl bg-surface border border-hairline p-6 overflow-y-auto shadow-2xl flex flex-col min-w-0 custom-scrollbar">
+    <div class="flex-1 p-5 overflow-y-auto flex flex-col min-w-0 custom-scrollbar">
       <div v-if="!selected" class="flex flex-col items-center justify-center h-full gap-3 text-muted text-xs font-bold italic py-16">
-        <span class="text-5xl animate-pulse">💊</span>
-        <span>選擇右側/左側藥物配製參考，或按 ＋ 新增</span>
+        <UiIcon name="memo" class="size-9 text-accent" />
+        <span>請從左側選擇處方，或按「＋新增」</span>
         <span class="text-xs text-center text-muted max-w-xs mt-1 leading-relaxed not-italic">收錄升壓劑泡法、特殊稀釋步驟、抗生素劑量注意事項等</span>
       </div>
 
       <div v-else class="space-y-6">
         <!-- Detail Header -->
-        <div class="flex items-start justify-between pb-5 border-b border-hairline">
-          <div class="min-w-0 flex-1 mr-4">
-            <h2 class="text-lg font-black text-fg tracking-wide truncate">{{ selected.name }}</h2>
+        <div class="flex items-start flex-wrap gap-3 justify-between pb-5 border-b border-hairline">
+          <div class="min-w-[min(100%,10rem)] flex-1">
+            <h2 class="text-2xl font-bold text-fg break-words">{{ selected.name }}</h2>
             <div class="flex items-center gap-2 mt-2 flex-wrap">
               <span v-if="selected.category"
-                class="text-2xs font-bold bg-warning/10 border border-warning/20 text-warning px-2.5 py-0.5 rounded-full">
+                class="text-sm text-muted">
                 {{ selected.category }}
               </span>
-              <span v-if="selected.indication" class="text-warning/60 text-xs font-mono font-medium">
+              <span v-if="selected.indication" class="text-muted text-sm break-words font-medium">
                 {{ selected.indication }}
               </span>
             </div>
           </div>
-          <div class="flex gap-2 shrink-0">
-            <button @click="copySteps"
-              class="px-3.5 py-2 rounded-xl bg-elevated border border-hairline text-fg-secondary text-xs font-bold hover:text-fg hover:bg-raised transition-all cursor-pointer">
-              📋 複製步驟
-            </button>
-            <button @click="openEdit"
-              class="px-3.5 py-2 rounded-xl bg-elevated border border-hairline text-fg-secondary text-xs font-bold hover:text-fg hover:bg-raised transition-all cursor-pointer">
-              ✏️ 編輯
-            </button>
-            <button @click="showDeleteConfirm = true"
-              class="px-3.5 py-2 rounded-xl bg-danger/10 border border-danger/30 text-danger text-xs font-bold hover:bg-danger/20 hover:text-danger transition-all cursor-pointer">
-              🗑 刪除
-            </button>
+          <div class="flex flex-wrap gap-2 text-sm font-semibold">
+            <button @click="copySteps" :disabled="!parseSteps(selected.orders).length"
+              class="h-10 px-3 rounded-lg bg-accent text-white hover:bg-accent-hover disabled:opacity-50 cursor-pointer">複製步驟</button>
+            <button @click="openEdit" class="h-10 px-3 rounded-lg border border-hairline hover:bg-raised cursor-pointer">編輯</button>
+            <details ref="actions" class="relative" @keydown.esc="closeActions">
+              <summary aria-label="更多操作" class="flex items-center h-10 px-3 rounded-lg border border-hairline hover:bg-raised cursor-pointer"><UiIcon name="more" /></summary>
+              <button @click="closeActions(); showDeleteConfirm = true"
+                class="absolute right-0 top-full mt-1 z-10 w-28 py-2 rounded-lg bg-elevated border border-hairline shadow-md text-danger cursor-pointer">刪除</button>
+            </details>
           </div>
         </div>
 
         <!-- 配製步驟 -->
-        <div class="bg-overlay/[0.02] border border-hairline rounded-xl p-5">
-          <p class="text-muted text-xs font-black mb-4">
-            配製 &amp; 給藥步驟 · {{ parseSteps(selected.orders).length }} 步
+        <div class="text-fg">
+          <p class="text-base font-bold mb-4">
+            配製與給藥步驟 <span class="float-right text-sm text-muted font-normal">共 {{ parseSteps(selected.orders).length }} 步</span>
           </p>
-          <ol class="space-y-3.5">
+          <ol class="space-y-0">
             <li v-for="(o, i) in parseSteps(selected.orders)" :key="i"
-              class="flex items-start gap-3.5 text-fg text-xs leading-relaxed font-bold">
-              <span class="shrink-0 w-6 h-6 rounded-full bg-gradient-to-br from-warning to-accent text-fg text-2xs flex items-center justify-center font-black font-mono shadow-md shadow-warning/20">
+              class="flex items-start gap-3.5 text-fg text-base leading-relaxed relative pb-5 last:pb-0 before:absolute before:left-4 before:top-8 before:bottom-0 before:border-l before:border-accent/30 last:before:hidden">
+              <span class="shrink-0 size-8 rounded-full bg-accent/10 text-accent text-sm flex items-center justify-center font-bold">
                 {{ i + 1 }}
               </span>
-              <span class="font-mono mt-0.5 leading-relaxed flex-1 select-all">{{ o }}</span>
+              <span class="mt-0.5 leading-relaxed flex-1 min-w-0 break-words select-all">{{ o }}</span>
             </li>
             <li v-if="parseSteps(selected.orders).length === 0"
               class="text-muted text-xs text-center py-8 italic font-bold">
@@ -228,11 +234,11 @@ const stepCount = computed(() =>
         </div>
 
         <!-- 注意事項 -->
-        <div v-if="selected.notes" class="p-4 rounded-xl bg-danger/10 border border-danger/20 shadow-[0_0_15px_rgba(239,68,68,0.05)]">
-          <p class="text-danger text-xs font-black mb-2 flex items-center gap-1.5">
-            <span>⚠️</span> 注意事項 / 警語
+        <div v-if="selected.notes" class="p-4 rounded-xl bg-danger/5 border border-danger/20">
+          <p class="text-danger text-base font-bold mb-2 flex items-center gap-1.5">
+            <UiIcon name="alert" /> 注意事項
           </p>
-          <p class="text-danger/80 text-xs leading-relaxed whitespace-pre-line font-medium pl-1">{{ selected.notes }}</p>
+          <p class="text-danger text-sm break-words leading-relaxed whitespace-pre-line font-medium pl-1">{{ selected.notes }}</p>
         </div>
       </div>
     </div>

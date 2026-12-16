@@ -6,21 +6,19 @@ import PrescriptionsView from "@/views/PrescriptionsView.vue";
 import SurgeryView from "@/views/SurgeryView.vue";
 import DiseaseView from "@/views/DiseaseView.vue";
 import ExaminationView from "@/views/ExaminationView.vue";
-import SetsView from "@/views/SetsView.vue";
 import SdmView from "@/views/SdmView.vue";
 
 /**
- * 套組管理：處方套組、手術處置、疾病常規、檢查處置、品項套組、SDM 範本以分頁標籤合併。
+ * 套組管理：處方套組、手術處置、疾病常規、檢查處置、SDM 範本以分頁標籤合併。
  * 分頁記在網址 ?tab=，舊網址（/prescriptions 等）由 router 轉址到對應分頁。
  * KeepAlive 保留各分頁的選取與搜尋狀態。
  */
 const TABS = [
-  { key: "prescriptions", label: "處方套組", icon: "📋", component: PrescriptionsView },
-  { key: "surgery",       label: "手術處置", icon: "🔪", component: SurgeryView },
-  { key: "disease",       label: "疾病常規", icon: "🏥", component: DiseaseView },
-  { key: "examination",   label: "檢查處置", icon: "🔬", component: ExaminationView },
-  { key: "sets",          label: "品項套組", icon: "🗂️", component: SetsView },
-  { key: "sdm",           label: "SDM",      icon: "📝", component: SdmView },
+  { key: "prescriptions", label: "處方套組", component: PrescriptionsView },
+  { key: "surgery",       label: "手術處置", component: SurgeryView },
+  { key: "disease",       label: "疾病常規", component: DiseaseView },
+  { key: "examination",   label: "檢查處置", component: ExaminationView },
+  { key: "sdm",           label: "SDM",      component: SdmView },
 ] as const;
 type TabKey = (typeof TABS)[number]["key"];
 
@@ -55,12 +53,11 @@ watch(active, (key) => {
 <template>
   <div class="flex flex-col h-full gap-3">
     <TipBar :ids="['app-search']" class="shrink-0" />
-    <div class="shrink-0 flex gap-1 rounded-2xl bg-surface border border-hairline p-1 overflow-x-auto no-scrollbar" role="tablist">
+    <div class="shrink-0 flex gap-5 border-b border-hairline overflow-x-auto no-scrollbar" role="tablist">
       <button v-for="t in TABS" :key="t.key" @click="select(t.key)"
         role="tab" :aria-selected="active === t.key"
-        class="shrink-0 flex items-center gap-1.5 px-4 py-2 rounded-xl text-sm font-bold transition-colors cursor-pointer"
-        :class="active === t.key ? 'bg-accent/15 text-accent' : 'text-muted hover:text-fg-secondary hover:bg-overlay/5'">
-        <span class="text-base leading-none">{{ t.icon }}</span>
+        class="shrink-0 flex items-center px-1 pb-3 border-b-3 text-base font-bold transition-colors cursor-pointer"
+        :class="active === t.key ? 'border-accent text-accent' : 'border-transparent text-muted hover:text-fg-secondary hover:bg-overlay/5'">
         {{ t.label }}
       </button>
     </div>

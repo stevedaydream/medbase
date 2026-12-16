@@ -69,3 +69,10 @@ export function shiftLabel(row: DutyShiftLike): string {
 export function normName(name: string): string {
   return name.replace(/\s+/g, "");
 }
+
+/** 快捷鍵跟著午夜換日，手選日期固定在當天。 */
+export function dutyDate(now: Date, choice: string): Date {
+  if (choice === "today") return now;
+  if (choice === "tomorrow") return addDays(now, 1);
+  return new Date(choice + "T12:00:00");
+}

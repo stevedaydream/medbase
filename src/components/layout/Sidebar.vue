@@ -2,6 +2,7 @@
 import { ref, watch, onMounted, onUnmounted } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { useUiSettings } from "@/stores/uiSettings";
+import UiIcon from "@/shared/UiIcon.vue";
 import NpDutySidebarCard from "@/components/NpDutySidebarCard.vue";
 import MobileQrDialog from "@/components/MobileQrDialog.vue";
 
@@ -20,27 +21,27 @@ watch(() => route.query.show, (show) => {
   router.replace({ path: route.path, query });
 }, { immediate: true });
 
-interface NavItem { path: string; icon: string; label: string }
+interface NavItem { path: string; icon: InstanceType<typeof UiIcon>["$props"]["name"]; label: string }
 
 const DEFAULT_NAV: NavItem[] = [
-  { path: "/sets",        icon: "🗂️", label: "套組管理" },
-  { path: "/items",       icon: "📦", label: "自費品項" },
-  { path: "/acp",         icon: "📜", label: "ACP 評估" },
-  { path: "/physicians",  icon: "👤", label: "通訊錄" },
-  { path: "/schedule",    icon: "📅", label: "排班表" },
-  { path: "/shift-memos", icon: "📝", label: "規則備忘錄" },
-  { path: "/docs",        icon: "📄", label: "Markdown 文件" },
-  { path: "/learning",    icon: "📚", label: "學習資源" },
-  { path: "/note-polish", icon: "✍️", label: "AI 行政助手" },
-  { path: "/research",    icon: "🎓", label: "論文專案" },
+  { path: "/sets",        icon: "sets", label: "套組管理" },
+  { path: "/items",       icon: "items", label: "自費品項" },
+  { path: "/acp",         icon: "care", label: "ACP 評估" },
+  { path: "/physicians",  icon: "user", label: "通訊錄" },
+  { path: "/schedule",    icon: "calendar", label: "排班表" },
+  { path: "/shift-memos", icon: "memo", label: "規則備忘錄" },
+  { path: "/docs",        icon: "docs", label: "Markdown 文件" },
+  { path: "/learning",    icon: "book", label: "學習資源" },
+  { path: "/note-polish", icon: "ai", label: "AI 行政助手" },
+  { path: "/research",    icon: "folder", label: "論文專案" },
 ];
 
 const navItems = ref<NavItem[]>([...DEFAULT_NAV]);
 
 const bottomNav: NavItem[] = [
-  { path: "/ahk",      icon: "⌨",  label: "AHK 管理" },
-  { path: "/data",     icon: "⚙️", label: "資料管理" },
-  { path: "/settings", icon: "🔧", label: "設定" },
+  { path: "/ahk",      icon: "keyboard", label: "AHK 管理" },
+  { path: "/data",     icon: "data", label: "資料管理" },
+  { path: "/settings", icon: "settings", label: "設定" },
 ];
 
 // ── Persist order ──────────────────────────────────────────────────────
@@ -68,7 +69,7 @@ function saveOrder() {
 const dragFrom   = ref<number | null>(null);
 const dragTo     = ref<number | null>(null);
 const isDragging = ref(false);
-const ghost      = ref({ visible: false, y: 0, label: "", icon: "" });
+const ghost      = ref({ visible: false, y: 0, label: "", icon: DEFAULT_NAV[0].icon });
 
 function onItemPointerDown(e: PointerEvent, index: number) {
   // Only main button
@@ -140,27 +141,20 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <aside class="flex flex-col w-52 min-h-screen border-r bg-sunken border-hairline relative">
+  <aside class="flex flex-col w-[clamp(210px,12rem,254px)] shrink-0 h-screen overflow-y-auto border-r bg-surface border-hairline relative">
 
-    <!-- Logo -->
-    <div class="flex items-center justify-between h-12 px-4 border-b border-hairline shrink-0">
-      <span class="text-lg font-bold tracking-tight text-fg">MedBase</span>
-      <button
-        @click="showMobileQr = true"
-        title="手機版 QR code" aria-label="開啟手機版 QR code"
-        class="flex items-center gap-1 px-2 py-1.5 rounded-md text-xs text-fg-secondary hover:bg-elevated hover:text-fg transition-colors"
-      >
-        <span class="text-base leading-none">📱</span>
-        <span>QR</span>
+    <div class="flex items-center h-16 px-2 shrink-0">
+      <button type="button" @click="showMobileQr = true"
+        title="顯示手機版安裝 QR code" aria-label="MedBase，開啟手機版 QR code"
+        class="flex w-full items-center gap-2 rounded-lg p-2 text-xl font-bold text-fg hover:bg-accent/10 focus-visible:outline-accent cursor-pointer">
+        <UiIcon name="care" class="size-8 p-1 rounded-lg bg-accent text-white" />
+        MedBase
       </button>
     </div>
-    <div class="px-4 py-3 border-b border-hairline">
-      <p class="text-xs text-muted">臨床工作平台</p>
-      <NpDutySidebarCard />
-    </div>
+    <NpDutySidebarCard class="mx-3 shrink-0" />
 
     <!-- Emergency protocol link (fixed) -->
-    <div class="px-3 pt-4">
+    <div class="px-3 pb-2">
       <RouterLink
         to="/care"
         class="flex items-center gap-2 px-3 py-2.5 rounded-lg text-sm font-semibold transition-colors"
@@ -168,48 +162,50 @@ onUnmounted(() => {
           ? 'bg-danger text-white'
           : 'bg-danger/10 text-danger hover:bg-danger/20'"
       >
-        <span class="text-base">🩺</span>
+        <UiIcon name="care" />
         <span>處置及臨床工具</span>
       </RouterLink>
     </div>
 
     <!-- Divider -->
-    <div class="mx-4 mt-4 mb-2 border-t border-hairline"></div>
+    <p class="px-5 py-1.5 text-xs text-muted">工作區</p>
 
     <!-- Nav items -->
-    <nav class="flex-1 px-3 space-y-0.5 overflow-y-auto">
+    <nav class="flex-1 min-h-32 px-3 overflow-y-auto">
       <div
         v-for="(item, index) in navItems"
         :key="item.path"
         :data-nav-index="index"
         @pointerdown="onItemPointerDown($event, index)"
-        class="flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm select-none cursor-grab active:cursor-grabbing transition-colors"
+        class="flex items-center gap-2.5 px-3 py-1 rounded-lg text-sm select-none cursor-grab active:cursor-grabbing transition-colors"
         :class="[
-          route.path === item.path ? 'bg-elevated text-fg' : 'text-fg-secondary hover:bg-elevated hover:text-fg',
+          route.path === item.path ? 'bg-accent/10 text-accent font-semibold' : 'text-fg-secondary hover:bg-elevated hover:text-fg',
           dragFrom === index && isDragging ? 'opacity-30 bg-elevated' : '',
           dragTo === index && isDragging && dragFrom !== index ? 'ring-1 ring-accent/30 ring-inset' : '',
         ]"
       >
-        <span class="text-base leading-none shrink-0">{{ item.icon }}</span>
+        <UiIcon :name="item.icon" />
         <span class="truncate">{{ item.label }}</span>
       </div>
     </nav>
 
-    <!-- 底部：資料管理 -->
-    <div class="px-3 pb-2 border-t border-hairline mt-2 pt-2">
+    <details class="mx-3 border-t border-hairline" :open="bottomNav.some(item => item.path === route.path)">
+      <summary class="cursor-pointer py-2 px-2 text-sm text-fg-secondary">設定與管理</summary>
+    <div class="pb-2">
       <RouterLink
         v-for="item in bottomNav" :key="item.path"
         :to="item.path"
         class="flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm transition-colors"
         :class="route.path === item.path
-          ? 'bg-elevated text-fg'
+          ? 'bg-accent/10 text-accent font-semibold'
           : 'text-fg-secondary hover:bg-elevated hover:text-fg'"
       >
-        <span class="text-base leading-none">{{ item.icon }}</span>
+        <UiIcon :name="item.icon" />
         <span>{{ item.label }}</span>
       </RouterLink>
 
     </div>
+    </details>
     <MobileQrDialog v-if="showMobileQr" @close="showMobileQr = false" />
 
     <!-- 收合按鈕 + 版本號 -->
@@ -239,7 +235,7 @@ onUnmounted(() => {
         class="fixed left-2 z-50 flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm bg-raised text-fg shadow-xl border border-hairline pointer-events-none"
         :style="{ top: `${ghost.y - 16}px`, width: '180px' }"
       >
-        <span class="text-base leading-none shrink-0">{{ ghost.icon }}</span>
+        <UiIcon :name="ghost.icon" />
         <span class="truncate">{{ ghost.label }}</span>
       </div>
     </Teleport>

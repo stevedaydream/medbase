@@ -5,9 +5,10 @@ import PageHeader from '../components/PageHeader.vue'
 import BottomSearch from '../components/BottomSearch.vue'
 import { data, type Row, pullRefresh } from '../lib/data'
 import { usePullRefresh } from '../lib/pull'
+import { can } from '../lib/access'
 import { matchTerms } from '../lib/ui'
 
-/** 套組：處方／手術／疾病／檢查／品項套組五個分頁（與桌機 SetsHubView 相同） */
+/** 只有套組權限時，仍可從套組頁查詢品項套組。 */
 type Kind = 'prescriptions' | 'surgery' | 'disease' | 'examination' | 'sets'
 const TABS: { key: Kind; label: string }[] = [
   { key: 'prescriptions', label: '處方' },
@@ -19,8 +20,10 @@ const TABS: { key: Kind; label: string }[] = [
 const TAB_KEY = 'mb_sets_tab'
 const route = useRoute()
 const router = useRouter()
-const isKind = (v: unknown): v is Kind => TABS.some(t => t.key === v)
+const availableTabs = computed(() => TABS.filter(t => t.key !== 'sets' || !can('items')))
+const isKind = (v: unknown): v is Kind => availableTabs.value.some(t => t.key === v)
 const tab = ref<Kind>(isKind(route.query.tab) ? route.query.tab : isKind(localStorage.getItem(TAB_KEY)) ? localStorage.getItem(TAB_KEY) as Kind : 'prescriptions')
+watch(availableTabs, () => { if (!isKind(tab.value)) tab.value = 'prescriptions' })
 watch(tab, t => { localStorage.setItem(TAB_KEY, t); router.replace({ query: { tab: t } }) })
 const q = ref('')
 
@@ -58,7 +61,7 @@ usePullRefresh(() => pullRefresh(['prescriptions', 'surgery', 'examination', 'di
   <div class="accent-teal pad-search">
     <PageHeader title="套組">
       <div class="flex gap-1.5 px-4 pb-2 overflow-x-auto no-scrollbar">
-        <button v-for="t in TABS" :key="t.key" @click="tab = t.key"
+        <button v-for="t in availableTabs" :key="t.key" @click="tab = t.key"
           class="shrink-0 h-9 px-4 rounded-full text-sm font-bold border"
           :class="tab === t.key ? 'bg-accent text-white border-accent' : 'bg-sunken text-fg-secondary border-hairline'">
           {{ t.label }} <span class="opacity-70 tabular-nums">{{ data.tables[t.key].length }}</span>

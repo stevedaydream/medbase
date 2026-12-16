@@ -114,16 +114,15 @@ async function onDelete() {
 </script>
 
 <template>
-  <div class="accent-indigo flex gap-6 h-full text-fg bg-sunken">
+  <div class="sets-workspace">
 
     <!-- ── 左側：依科別分組的清單 ─────────────────── -->
-    <div class="flex flex-col w-80 shrink-0 bg-surface border border-hairline rounded-2xl p-4 shadow-xl overflow-hidden">
+    <div class="sets-list">
       <div class="flex gap-2 mb-3 shrink-0">
         <input v-model="search" placeholder="搜尋範本、科別、手術名稱、內容…"
-          class="flex-1 px-3 py-2.5 rounded-xl bg-sunken border border-hairline text-fg text-xs placeholder-muted outline-none focus:border-accent/50 font-bold" />
+          class="px-2" />
         <button @click="editing = 'new'"
-          class="w-10 h-10 flex items-center justify-center rounded-xl bg-accent hover:bg-accent-hover text-white text-lg font-bold transition-all active:scale-95 cursor-pointer"
-          title="新增 SDM 範本">＋</button>
+          title="新增 SDM 範本">＋新增</button>
       </div>
       <div v-if="deptOptions.length > 1 || deptFilter" class="flex flex-wrap gap-1.5 mb-3 shrink-0" role="group" aria-label="科別篩選">
         <button v-for="o in [{ dept: '', count: searched.length }, ...deptOptions]" :key="o.dept || '__all'"
@@ -135,7 +134,7 @@ async function onDelete() {
           {{ o.dept || "全部" }}<span class="ml-1 font-mono opacity-70">{{ o.count }}</span>
         </button>
       </div>
-      <div class="flex items-center justify-between px-1.5 mb-3 shrink-0">
+      <div class="flex flex-wrap items-center justify-between gap-1 mb-2 shrink-0">
         <span class="text-muted text-xs font-black font-mono">
           {{ filtered.length === list.length ? `${list.length} 個範本` : `${filtered.length} / ${list.length} 個範本` }}
         </span>
@@ -148,8 +147,8 @@ async function onDelete() {
           <div class="space-y-1.5">
             <button v-for="e in g.items" :key="e.uid" :data-focus-id="`sdm:${e.uid}`" @click="selUid = e.uid"
               class="w-full text-left px-4 py-3 rounded-xl border transition-all cursor-pointer"
-              :class="selUid === e.uid ? 'bg-accent/15 border-accent/50 text-fg' : 'bg-sunken border-hairline text-fg-secondary hover:text-fg'">
-              <div class="font-bold text-xs truncate">{{ e.name }}</div>
+              :class="selUid === e.uid ? 'bg-accent/15 border-accent/50 text-fg' : 'bg-elevated border-hairline text-fg-secondary hover:text-fg'">
+              <div class="font-semibold text-base truncate">{{ e.name }}</div>
               <div v-if="e.spec.decisions.length > 1" class="text-xs mt-1 opacity-70 truncate">
                 {{ e.spec.decisions.map(d => d.name).join("／") }}
               </div>
@@ -160,7 +159,7 @@ async function onDelete() {
     </div>
 
     <!-- ── 右側：範本內容，對照 HIS 表單由上往下 ───── -->
-    <div class="flex-1 rounded-2xl bg-surface border border-hairline p-6 overflow-y-auto shadow-xl">
+    <div class="flex-1 min-w-0 p-5 overflow-y-auto">
       <div v-if="!selected" class="h-full flex flex-col items-center justify-center gap-3 text-muted py-12">
         <span class="text-4xl">📝</span>
         <p class="text-xs font-black">請選擇 SDM 範本，或點 ＋ 新增</p>

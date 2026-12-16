@@ -1,10 +1,14 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import { session } from './lib/session'
-import { routeAllowed } from './lib/access'
+import { can, routeAllowed } from './lib/access'
 
 const router = createRouter({
   history: createWebHistory(),
-  scrollBehavior: () => ({ top: 0 }),
+  scrollBehavior(to, from, saved) {
+    if (to.path === '/items' && from.path === '/items') return false
+    if (to.path === '/items' && saved) return saved
+    return { top: 0 }
+  },
   routes: [
     { path: '/login',    component: () => import('./views/LoginView.vue'), meta: { public: true } },
     { path: '/install',  component: () => import('./views/InstallView.vue'), meta: { public: true } },
@@ -35,6 +39,9 @@ const router = createRouter({
 router.beforeEach(to => {
   if (!to.meta.public && !session.user) return { path: '/login', query: to.fullPath !== '/' ? { next: to.fullPath } : {} }
   if (to.path === '/login' && session.user) return '/'
+  if (to.path === '/sets' && to.query.tab === 'sets' && can('items') && can('sets')) {
+    return { path: '/items', query: to.query, replace: true }
+  }
   // 沒有權限的功能（ADR-026）：導回首頁
   if (session.user && !routeAllowed(to.path)) return '/'
 })

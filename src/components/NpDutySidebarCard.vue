@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from "vue";
+import DutyDate from "@/shared/DutyDate.vue";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { getNpDutyUrl, loadNpDuty, localDateKey, NP_DUTY_UPDATED_EVENT, type NpDutyAssignment } from "@/composables/useNpDuty";
-import { NP_WARDS, VS_UNITS, VS_PRIMARY, VS_OTHERS, addDays, withCarriedNight, isOnDuty, isTimedShift, shiftLabel, normName } from "@/shared/duty";
+import { NP_WARDS, VS_UNITS, VS_PRIMARY, VS_OTHERS, dutyDate, addDays, withCarriedNight, isOnDuty, isTimedShift, shiftLabel, normName } from "@/shared/duty";
 import { getDb } from "@/db";
 
 type Ward = NpDutyAssignment["ward"];
@@ -11,7 +12,7 @@ interface DisplayRow extends NpDutyAssignment {
   carried: boolean;
 }
 
-const view = ref<"today" | "tomorrow">("today");
+const view = ref("today");
 const group = ref<"NP" | "VS">("NP");
 const rows = ref<DisplayRow[]>([]);
 const loaded = ref(false);
@@ -22,8 +23,10 @@ const showOtherVs = ref(false);
 const hisByName = ref<Record<string, string>>({});
 let timer: ReturnType<typeof setInterval> | null = null;
 
-const viewDate = computed(() => addDays(now.value, view.value === "today" ? 0 : 1));
-const displayDate = computed(() => `${viewDate.value.getMonth() + 1}/${viewDate.value.getDate()}`);
+const viewDate = computed(() => dutyDate(now.value, view.value));
+const isToday = computed(() => localDateKey(viewDate.value) === localDateKey(now.value));
+const failed = ref(false);
+let request = 0;
 const activeUnits = computed<readonly Ward[]>(() => group.value === "NP" ? NP_WARDS : VS_UNITS);
 const activeRows = computed(() => rows.value.filter(row => activeUnits.value.includes(row.ward)));
 /** VS 只常駐顯示總值，其餘科別收折 */
@@ -34,7 +37,7 @@ const visibleUnits = computed<readonly Ward[]>(() => {
 });
 
 // 在班判定與班別標籤見 shared/duty（手機首頁共用）
-const isCurrent = (row: DisplayRow) => isOnDuty(row, now.value, view.value === "today");
+const isCurrent = (row: DisplayRow) => isOnDuty(row, now.value, isToday.value);
 const isTimed = isTimedShift;
 
 function wardRows(ward: Ward) {
@@ -59,22 +62,32 @@ async function loadHisAccounts() {
 
 async function refresh() {
   now.value = new Date();
+  const id = ++request;
+  const date = localDateKey(viewDate.value);
+  const today = isToday.value;
   try {
-    const date = localDateKey(viewDate.value);
-    const viewingToday = view.value === "today";
-    const yesterday = viewingToday && now.value.getHours() < 8 ? await loadNpDuty(localDateKey(addDays(now.value, -1))) : [];
-    rows.value = withCarriedNight(await loadNpDuty(date), yesterday, now.value, viewingToday);
-    try { await loadHisAccounts(); } catch { hisByName.value = {}; }
-    downloadUrl.value = await getNpDutyUrl();
+    const [current, yesterday] = await Promise.all([
+      loadNpDuty(date),
+      today && now.value.getHours() < 8 ? loadNpDuty(localDateKey(addDays(now.value, -1))) : [],
+    ]);
+    if (request !== id) return;
+    rows.value = withCarriedNight(current, yesterday, now.value, today);
+    failed.value = false;
+    loaded.value = true;
+    loadHisAccounts().catch(() => { hisByName.value = {}; });
+    downloadUrl.value = await getNpDutyUrl().catch(() => "");
   } catch {
+    if (request !== id) return;
     rows.value = [];
-  } finally {
+    failed.value = true;
     loaded.value = true;
   }
 }
 
-function switchView(v: "today" | "tomorrow") {
+function switchView(v: string) {
   view.value = v;
+  if (v !== "today" && v !== "tomorrow") group.value = "NP";
+  loaded.value = false;
   refresh();
 }
 
@@ -97,32 +110,23 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <section class="mt-3 rounded-xl border border-accent/20 bg-accent/[0.05] p-2.5" aria-label="NP 與 VS 值班">
-    <div class="flex items-center justify-between mb-2 gap-1">
-      <div class="flex rounded-md bg-sunken p-0.5 text-xs font-bold">
-        <button
-          v-for="v in (['today', 'tomorrow'] as const)" :key="v"
-          @click="switchView(v)"
-          class="rounded px-1.5 py-0.5 transition-colors cursor-pointer"
-          :class="view === v ? 'bg-accent/15 text-accent' : 'text-muted hover:text-fg-secondary'">
-          {{ v === 'today' ? '今日' : '明日' }}
-        </button>
-      </div>
-      <span class="text-2xs font-bold text-accent tabular-nums">{{ displayDate }}</span>
-    </div>
-
-    <div class="mb-2 grid grid-cols-2 gap-1 rounded-md bg-sunken p-0.5 text-2xs font-bold">
-      <button v-for="g in (['NP', 'VS'] as const)" :key="g" @click="group = g"
-        class="rounded px-2 py-1 transition-colors cursor-pointer"
-        :class="group === g ? 'bg-accent/15 text-accent' : 'text-muted hover:text-fg-secondary'">
-        {{ g }}
+  <section class="flex flex-col h-[clamp(182px,26vh,260px)] border-t border-hairline py-2" aria-label="NP 與 VS 值班">
+    <DutyDate class="shrink-0" :date="viewDate" @select="switchView" />
+    <div class="grid shrink-0 grid-cols-4 gap-1 my-1 text-xs font-bold">
+      <button v-for="v in ['today', 'tomorrow']" :key="v" @click="switchView(v)"
+        class="rounded py-1.5 cursor-pointer hover:bg-raised"
+        :class="view === v ? 'bg-accent/10 text-accent' : 'text-muted'">
+        {{ v === 'today' ? '今日' : '明日' }}
       </button>
+      <button v-for="g in (['NP', 'VS'] as const)" :key="g" @click="group = g"
+        class="rounded py-1.5 cursor-pointer hover:bg-raised"
+        :class="group === g ? 'bg-accent/10 text-accent' : 'text-muted'">{{ g }}</button>
     </div>
-
-    <div v-if="!loaded" class="text-xs text-muted">讀取中…</div>
+    <button v-if="failed && loaded" class="text-xs text-danger" @click="refresh">讀取失敗，重試</button>
+    <div v-else-if="!loaded" class="text-xs text-muted">讀取中…</div>
 
     <!-- 這天完全沒有資料：多半是本月尚未匯入 -->
-    <div v-else-if="!activeRows.length" class="space-y-1.5 text-xs">
+    <div v-else-if="!activeRows.length" class="min-h-0 overflow-y-auto space-y-1.5 text-xs">
       <p class="text-muted">尚無 {{ group }} 值班資料</p>
       <button v-if="downloadUrl" @click="openDownload"
         class="w-full rounded-lg border border-accent/30 bg-accent/10 px-2 py-1 font-bold text-accent hover:bg-accent/20 transition-colors cursor-pointer"
@@ -132,9 +136,9 @@ onUnmounted(() => {
       <p v-else class="text-xs text-muted leading-snug">可在「資料管理 → NP／VS 值班」設定班表下載網址</p>
     </div>
 
-    <div v-else class="space-y-1.5">
+    <div v-else class="flex flex-col min-h-0 gap-1">
       <!-- 展開其他科別時限制高度並在卡片內捲動，收合按鈕留在外面，小視窗也按得到 -->
-      <div class="space-y-1.5" :class="showOtherVs && group === 'VS' ? 'max-h-[35vh] overflow-y-auto pr-1' : ''">
+      <div :key="group + localDateKey(viewDate)" class="min-h-0 overflow-y-auto space-y-1.5 pr-1">
       <!-- VS 科別名稱較長，改為科別在上、醫師在下，讓姓名能用滿整行寬度 -->
       <div v-for="ward in visibleUnits" :key="ward" class="flex text-xs"
         :class="group === 'NP' ? 'items-start gap-2' : 'flex-col gap-0.5'">
@@ -147,7 +151,7 @@ onUnmounted(() => {
             class="flex w-full min-w-0 items-baseline gap-1 rounded px-1 -mx-1"
             :class="[
               isCurrent(person) ? 'bg-accent/15' : '',
-              view === 'today' && isTimed(person) && !isCurrent(person) ? 'opacity-45' : '',
+              isToday && isTimed(person) && !isCurrent(person) ? 'opacity-75' : '',
             ]"
           >
             <span class="shrink-0 text-2xs font-bold" :class="isCurrent(person) ? 'text-accent' : 'text-muted'">{{ shiftLabel(person) }}</span>
@@ -155,14 +159,14 @@ onUnmounted(() => {
               <span class="min-w-0 wrap-break-word font-semibold" :class="isCurrent(person) ? 'text-fg' : 'text-fg-secondary'">{{ person.np_name }}</span>
               <span v-if="hisAccount(person)" class="text-2xs tabular-nums text-muted">HIS {{ hisAccount(person) }}</span>
             </span>
-            <span v-if="person.extension" class="ml-auto shrink-0 text-2xs tabular-nums text-muted">{{ person.extension }}</span>
+            <span v-if="person.extension" class="ml-auto shrink-0 text-xs tabular-nums text-success">{{ person.extension }}</span>
           </div>
         </div>
         <span v-else class="py-0.5 text-xs text-muted">未排</span>
       </div>
       </div>
       <button v-if="group === 'VS'" @click="showOtherVs = !showOtherVs"
-        class="w-full rounded px-1 py-0.5 text-xs font-bold text-muted hover:bg-accent/10 hover:text-accent transition-colors cursor-pointer">
+        class="shrink-0 w-full rounded px-1 py-0.5 text-xs font-bold text-muted hover:bg-accent/10 hover:text-accent transition-colors cursor-pointer">
         {{ showOtherVs ? '▴ 收合其他科別' : `▾ 其他科別（${otherVsUnits.length}）` }}
       </button>
     </div>

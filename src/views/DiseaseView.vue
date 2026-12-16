@@ -134,20 +134,19 @@ async function deleteSelected() {
 </script>
 
 <template>
-  <div class="accent-teal flex gap-6 h-full text-fg select-none bg-sunken">
+  <div class="sets-workspace">
 
     <!-- ── 左側列表 ─────────────────────────────── -->
-    <div class="flex flex-col w-80 shrink-0 bg-surface border border-hairline rounded-2xl p-4 shadow-xl overflow-hidden">
+    <div class="sets-list">
       <div class="flex gap-2 mb-3 shrink-0">
         <input v-model="search" placeholder="搜尋疾病、ICD-10…"
-          class="flex-1 px-3 py-2.5 rounded-xl bg-sunken border border-hairline text-fg text-xs placeholder-muted outline-none focus:border-success/50 font-bold" />
+          class="px-2" />
         <button @click="openAdd"
-          class="w-10 h-10 flex items-center justify-center rounded-xl bg-success hover:bg-success border border-success/30 text-white text-lg font-bold transition-all active:scale-95 shadow-lg shadow-success/10 cursor-pointer"
-          title="新增疾病入院流程">＋</button>
+          title="新增疾病入院流程">＋新增</button>
       </div>
       
-      <div class="flex items-center justify-between px-1.5 mb-3 shrink-0">
-        <span class="text-muted text-2xs font-black uppercase tracking-widest font-mono">{{ filtered.length }} RECORDS</span>
+      <div class="flex flex-wrap items-center justify-between gap-1 mb-2 shrink-0">
+        <span class="text-muted text-xs">{{ filtered.length }} 筆資料</span>
         <div class="flex gap-1">
           <CloudSyncButtons table="disease" @synced="onSynced" @message="toast" />
         </div>
@@ -159,9 +158,9 @@ async function deleteSelected() {
           @click="selected = m; activeTab = 'workup'"
           class="w-full text-left px-4 py-3 rounded-xl border transition-all cursor-pointer group"
           :class="selected?.id === m.id 
-            ? 'bg-success/20 border-success/50 text-white shadow-[0_0_15px_rgba(16,185,129,0.08)]' 
-            : 'bg-sunken border-hairline text-fg-secondary hover:border-hairline hover:text-fg hover:bg-surface/30'">
-          <div class="font-bold text-xs truncate">{{ m.name }}</div>
+            ? 'bg-accent/10 border-accent/30 text-accent'
+            : 'bg-elevated border-hairline text-fg-secondary hover:border-hairline hover:text-fg hover:bg-surface/30'">
+          <div class="font-semibold text-base truncate">{{ m.name }}</div>
           <div class="text-2xs font-mono mt-1 flex items-center gap-1.5 opacity-65">
             <span v-if="m.icd10" class="bg-sunken px-1.5 py-0.5 rounded text-success font-semibold">{{ m.icd10 }}</span>
             <span v-if="m.category" class="truncate">{{ m.category }}</span>
@@ -171,7 +170,7 @@ async function deleteSelected() {
     </div>
 
     <!-- ── 右側詳情 ─────────────────────────────── -->
-    <div class="flex-1 rounded-2xl bg-surface border border-hairline p-6 overflow-y-auto flex flex-col shadow-xl">
+    <div class="flex-1 min-w-0 p-5 overflow-y-auto flex flex-col">
       <div v-if="!selected" class="flex-1 flex flex-col items-center justify-center gap-3 text-muted py-12">
         <span class="text-4xl animate-pulse">🦠</span>
         <p class="text-xs font-black">請選擇疾病，或點擊 ＋ 新增</p>

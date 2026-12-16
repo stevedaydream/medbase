@@ -48,6 +48,13 @@ const router = createRouter({
   ],
 });
 
+// 舊版品項套組連結保留搜尋定位參數。
+router.beforeEach(to => {
+  if (to.path === "/sets" && (to.query.tab === "sets" || String(to.query.focus).startsWith("sets:"))) {
+    return { path: "/items", query: { ...to.query, tab: "sets" }, hash: to.hash, replace: true };
+  }
+});
+
 // 離開論文專案超過 30 分鐘，回來需重新輸入 PIN
 router.afterEach((to, from) => onResearchRouteChange(to.path, from.path));
 

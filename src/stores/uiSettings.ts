@@ -33,7 +33,7 @@ export const useUiSettings = defineStore("uiSettings", () => {
     (localStorage.getItem("ui-font-size") as FontSize | null) ?? "md"
   );
   const theme = ref<Theme>(
-    (localStorage.getItem("ui-theme") as Theme | null) ?? "system"
+    (localStorage.getItem("ui-theme") as Theme | null) ?? "light"
   );
 
   /** 目前實際套用的是不是深色（把 system 解析成具體值後的結果） */

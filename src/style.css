@@ -33,3 +33,20 @@ html, body, #app {
 ::-webkit-scrollbar-thumb:hover {
   background: #6b7280;
 }
+
+/* 套組管理的六個分頁共用同一個清單欄，切換時維持分隔線位置。 */
+@layer components {
+  .sets-workspace {
+    @apply flex h-full overflow-hidden bg-elevated rounded-xl border border-hairline text-fg;
+  }
+  .sets-list {
+    @apply flex flex-col shrink-0 border-r border-hairline p-3 overflow-hidden;
+    width: clamp(14rem, 32%, 20rem);
+  }
+  .sets-list > div:first-child input {
+    @apply min-w-0 flex-1 h-10 text-sm rounded-lg bg-surface border border-hairline text-fg placeholder-muted focus:outline-accent;
+  }
+  .sets-list > div:first-child > button {
+    @apply shrink-0 px-2 h-10 rounded-lg border border-hairline text-sm font-semibold hover:bg-raised cursor-pointer;
+  }
+}

@@ -1,6 +1,6 @@
 import { computed } from 'vue'
 import { data, type Row } from './data'
-import { NO_DOCTOR, type ItemRec, type SetRec, type SurgeryTypeRec, type Key } from '@shared/itemsSearch'
+import { NO_DOCTOR, type ItemRec, type SetRec } from '@shared/itemsSearch'
 import { normName } from '@shared/duty'
 
 /** 把快取的原始列轉成畫面用的格式（同步表的值都是字串） */
@@ -40,18 +40,11 @@ export function setItemsOf(r: Row): SetItemRow[] {
 
 export const setRecs = computed<SetRec[]>(() => data.tables.sets.map(r => ({
   setId: r.uid,
+  name: r.name,
   setName: r.surgery_type?.trim() || r.name, // 與品項套組頁一致：優先顯示術式名稱
   doctorName: r.physician_name || NO_DOCTOR,
   codes: new Set(setItemsOf(r).map(i => i.hospital_code).filter(Boolean)),
 })).sort((a, b) => a.doctorName.localeCompare(b.doctorName, 'zh-TW') || a.setName.localeCompare(b.setName, 'zh-TW')))
-
-export const surgeryTypes = computed<SurgeryTypeRec[]>(() => data.tables.surgeryTypes
-  .map(r => ({ id: r.uid, name: r.name, dept: r.dept || null }))
-  .sort((a, b) => (a.dept ?? '').localeCompare(b.dept ?? '', 'zh-TW') || a.name.localeCompare(b.name, 'zh-TW')))
-
-export const surgeryItems = computed(() => new Map<Key, Set<string>>(data.tables.surgeryTypes.map(r => [
-  r.uid, new Set((r.items || '').split(',').map(s => s.trim()).filter(Boolean)),
-])))
 
 /** 值班姓名 → 通訊錄 HIS 帳號（姓名去空白比對） */
 export const hisByName = computed(() => new Map(

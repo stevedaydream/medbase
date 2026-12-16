@@ -7,7 +7,8 @@ import DutyCard from '../components/DutyCard.vue'
 import { data, pullRefresh } from '../lib/data'
 import { usePullRefresh } from '../lib/pull'
 import { recentList } from '../lib/records'
-import { matchTerms, copy, telHref } from '../lib/ui'
+import UiIcon from '@shared/UiIcon.vue'
+import { useNow, matchTerms, copy, telHref } from '../lib/ui'
 import { session } from '../lib/session'
 import { sched, doc } from '../lib/sched'
 import type { NoticeItem } from '@shared/sched/types'
@@ -18,6 +19,7 @@ import { can, routeAllowed } from '../lib/access'
 
 /** 首頁：全域搜尋＋今日值班＋最近查看（ADR-013） */
 const router = useRouter()
+const now = useNow()
 const q = ref('')
 // 最近查看只留目前有權限的（ADR-026）
 const recent = recentList().filter(r => routeAllowed(r.to.split('?')[0]))
@@ -71,23 +73,32 @@ const placeholder = computed(() => {
 
 <template>
   <div class="pad-search">
-    <PageHeader :title="`你好，${session.user?.name ?? ''}`" />
+    <PageHeader title="MedBase" class="!bg-sunken !border-0">
+      <template #title>
+        <span class="flex items-center gap-2 text-xl"><UiIcon name="care" class="size-8 p-1 bg-accent text-white rounded-lg" />MedBase</span>
+      </template>
+      <template #right>
+        <span class="text-xs text-muted truncate max-w-[42%]">{{ session.user?.name }} · {{ now.toLocaleDateString('zh-TW', { month:'numeric', day:'numeric', weekday:'short' }) }}</span>
+      </template>
+    </PageHeader>
 
     <div v-if="!q.trim()" class="p-4 space-y-4">
       <p v-if="empty && data.refreshing" class="text-sm text-muted">第一次使用，正在下載資料…</p>
       <p v-else-if="empty && data.offline" class="text-sm text-warning">目前離線，這支手機還沒有資料</p>
-      <RouterLink v-if="unreadSched" to="/schedule" class="flex items-center gap-2 px-4 py-3 rounded-2xl bg-accent/10 border border-accent/30 text-sm font-bold text-accent">
-        🔔 你有 {{ unreadSched }} 則排班通知<span class="ml-auto">›</span>
+      <RouterLink v-if="can('care')" to="/care" class="flex items-center gap-4 px-4 py-3 rounded-xl bg-danger/5 border border-danger/25 text-danger">
+        <UiIcon name="care" class="size-7" />
+        <span class="font-bold text-lg">處置及臨床工具<span class="block text-sm font-normal">症狀、數值、藥物、工具</span></span>
+        <span class="ml-auto text-xl">›</span>
       </RouterLink>
-      <RouterLink v-if="can('care')" to="/care" class="flex items-center gap-3 px-4 h-14 rounded-2xl bg-danger text-white font-black text-lg shadow">
-        🩺 處置及臨床工具<span class="ml-auto text-sm font-bold opacity-80">症狀・數值・藥物・工具 ›</span>
+      <RouterLink v-if="unreadSched" to="/schedule" class="flex items-center gap-3 px-4 py-3 rounded-xl bg-accent/10 font-bold text-accent">
+        <UiIcon name="calendar" />{{ unreadSched }} 則未讀排班通知<span class="ml-auto">›</span>
       </RouterLink>
       <DutyCard v-if="can('npDuty')" />
       <section v-if="recent.length">
-        <p class="text-xs font-bold text-muted mb-2">最近查看</p>
-        <div class="rounded-2xl bg-surface border border-hairline divide-y divide-hairline">
+        <p class="text-lg font-bold mb-2">最近查看</p>
+        <div class="divide-y divide-hairline">
           <RouterLink v-for="r in recent" :key="r.to" :to="r.to" class="flex items-center gap-2 px-4 py-3">
-            <span class="text-xs font-bold text-accent w-8">{{ r.type }}</span>
+            <span class="text-sm font-bold text-accent w-14">{{ r.type }}</span>
             <span class="flex-1 min-w-0 truncate text-fg">{{ r.title }}</span>
             <span class="text-muted">›</span>
           </RouterLink>
@@ -97,7 +108,7 @@ const placeholder = computed(() => {
 
     <div v-else class="p-4">
       <p v-if="!results.length" class="py-12 text-center text-sm text-muted">找不到「{{ q }}」</p>
-      <div v-else class="rounded-2xl bg-surface border border-hairline divide-y divide-hairline">
+      <div v-else class="divide-y divide-hairline">
         <div v-for="(h, i) in results" :key="i" class="flex items-center gap-2 px-4 py-3">
           <button @click="h.to && router.push(h.to)" class="flex-1 min-w-0 flex items-center gap-2 text-left">
             <span class="shrink-0 w-8 text-xs font-bold text-accent">{{ h.type }}</span>

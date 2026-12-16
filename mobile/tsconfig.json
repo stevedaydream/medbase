@@ -17,6 +17,7 @@
     "noFallthroughCasesInSwitch": true,
     "types": ["vite/client"],
     "paths": {
+      "vue": ["./node_modules/vue"],
       "@shared/*": ["../src/shared/*"],
       "fflate": ["./node_modules/fflate"],
       "pizzip": ["./node_modules/pizzip"],

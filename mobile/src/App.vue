@@ -84,7 +84,7 @@ onUnmounted(() => document.removeEventListener('visibilitychange', onVisible))
 </script>
 
 <template>
-  <div class="accent-cyan min-h-full bg-sunken text-fg">
+  <div class="min-h-full bg-sunken text-fg" :class="route.path === '/' ? 'accent-indigo' : 'accent-cyan'">
     <div v-if="offline" data-no-pull class="sticky top-0 z-[60] px-4 py-1.5 bg-warning text-white text-xs font-bold text-center safe-top">
       目前離線{{ dataTime ? `（資料時間 ${dataTime}）` : '' }}
     </div>
