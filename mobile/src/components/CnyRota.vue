@@ -219,8 +219,9 @@ async function cancelSwap(g: { group: string; text: string; from: string }) {
             <p class="text-xs text-muted">每行一人，由上到下就是輪序；可帶序號。名字後加「(2028需值班)」表示 2028 年起才值班、那年第一天由他起輪。套用後全院各群組會重新預填。</p>
             <textarea v-model="paste" rows="8" class="w-full p-3 rounded-xl bg-sunken border border-hairline text-base"
               placeholder="1 王小明&#10;2 陳小華 (2028需值班)&#10;3 林小美"></textarea>
-            <button class="w-full h-10 rounded-xl bg-accent text-white font-bold disabled:opacity-40" :disabled="busy || !paste.trim()" @click="applyPaste">
-              {{ busy ? '更新中…' : '套用名單' }}
+            <button class="w-full h-10 rounded-xl bg-accent text-white font-bold flex items-center justify-center gap-2"
+              :class="busy ? 'cursor-wait' : 'disabled:opacity-40'" :disabled="busy || !paste.trim()" @click="applyPaste">
+              <span v-if="busy" class="btn-spin" aria-hidden="true" />{{ busy ? '更新中…' : '套用名單' }}
             </button>
           </div>
           <div class="space-y-1">
@@ -310,7 +311,10 @@ async function cancelSwap(g: { group: string; text: string; from: string }) {
         <p class="text-xs text-muted">輪序本身不變，明年照原本的順序接。雙方會收到通知。</p>
         <div class="flex gap-2">
           <button class="flex-1 h-10 rounded-xl border border-hairline font-bold" :disabled="busy" @click="pick = null">取消</button>
-          <button class="flex-1 h-10 rounded-xl bg-accent text-white font-bold disabled:opacity-40" :disabled="busy || !swapTo || (swapMode === 'swap' && !swapBack)" @click="confirmSwap">{{ busy ? '更新中…' : '確定' }}</button>
+          <button class="flex-1 h-10 rounded-xl bg-accent text-white font-bold flex items-center justify-center gap-2"
+            :class="busy ? 'cursor-wait' : 'disabled:opacity-40'" :disabled="busy || !swapTo || (swapMode === 'swap' && !swapBack)" @click="confirmSwap">
+            <span v-if="busy" class="btn-spin" aria-hidden="true" />{{ busy ? '更新中…' : '確定' }}
+          </button>
         </div>
       </div>
       <div v-if="yearSwaps.length" class="mx-4 mt-3 p-4 rounded-2xl bg-surface border border-hairline text-sm space-y-2">
@@ -324,3 +328,17 @@ async function cancelSwap(g: { group: string; text: string; from: string }) {
     </template>
   </section>
 </template>
+
+<style scoped>
+/* 按鈕「更新中」的轉圈；更新時按鈕保持原本顏色，不淡掉 */
+.btn-spin {
+  width: 1rem;
+  height: 1rem;
+  border-radius: 9999px;
+  border: 2px solid color-mix(in srgb, white 35%, transparent);
+  border-top-color: #fff;
+  animation: btn-spin 700ms linear infinite;
+}
+@keyframes btn-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .btn-spin { animation-duration: 1.6s; } }
+</style>
