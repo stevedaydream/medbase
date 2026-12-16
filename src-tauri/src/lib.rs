@@ -111,6 +111,8 @@ mod tests {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        // 只允許開一個：再次開啟時叫出原本那個（可能縮在系統匣），不另開一份。須最先註冊
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| spotlight::show_main(app)))
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_sql::Builder::default().build())
         .plugin(tauri_plugin_fs::init())

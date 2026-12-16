@@ -50,7 +50,7 @@ pub fn toggle_spotlight<R: Runtime>(app: &AppHandle<R>) {
     let _ = app.emit_to(SPOTLIGHT, "spotlight-open", ());
 }
 
-fn show_main<R: Runtime>(app: &AppHandle<R>) {
+pub fn show_main<R: Runtime>(app: &AppHandle<R>) {
     if let Some(w) = app.get_webview_window(MAIN) {
         let _ = w.unminimize();
         let _ = w.show();

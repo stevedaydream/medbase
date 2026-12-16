@@ -57,6 +57,12 @@ async function openInMain(hit: SearchHit) {
   }
 }
 
+/** 多行內容只取第一行，後面還有就加「…」 */
+function firstLine(v: string) {
+  const lines = v.split(/\r?\n/).filter(l => l.trim());
+  return (lines[0] ?? "") + (lines.length > 1 ? " …" : "");
+}
+
 async function copy(text: string, label = "已複製") {
   await navigator.clipboard.writeText(text);
   flash.value = `${label}：${text.length > 40 ? text.slice(0, 40) + "…" : text}`;
@@ -215,11 +221,13 @@ const shortcutLabel = computed(() => ui.spotlightShortcut || "（未設定）");
           <p v-if="previewLoading" class="text-sm text-muted animate-pulse">讀取內容…</p>
           <template v-else-if="preview && hasPreviewContent">
             <dl v-if="preview.fields?.length" class="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1.5 text-sm">
-              <template v-for="f in preview.fields" :key="f.label">
+              <template v-for="(f, fi) in preview.fields" :key="fi">
                 <dt class="text-muted whitespace-nowrap">{{ f.label }}</dt>
                 <dd class="min-w-0 flex items-start gap-2">
-                  <span class="select-text wrap-break-word">{{ f.value }}</span>
-                  <button v-if="f.copy" @click="copy(f.value)"
+                  <span v-if="f.clamp" @click="copy(f.value, `已複製${f.label}`)" :title="f.value"
+                    class="min-w-0 truncate cursor-copy hover:text-accent">{{ firstLine(f.value) }}</span>
+                  <span v-else class="select-text wrap-break-word">{{ f.value }}</span>
+                  <button v-if="f.copy" @click="copy(f.value, f.clamp ? `已複製${f.label}` : undefined)"
                     class="shrink-0 text-xs px-1.5 rounded bg-elevated text-muted hover:text-accent cursor-pointer">複製</button>
                 </dd>
               </template>

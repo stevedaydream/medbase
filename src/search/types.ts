@@ -15,7 +15,8 @@ export interface SearchHit {
 
 /** 預覽內容：欄位（可複製）、分段清單（每行可複製，例如醫囑）、純文字備註 */
 export interface SearchPreview {
-  fields?: { label: string; value: string; copy?: boolean }[];
+  /** clamp：只顯示第一行（多行時加「…」），複製時仍是完整內容 */
+  fields?: { label: string; value: string; copy?: boolean; clamp?: boolean }[];
   sections?: { title: string; lines: string[] }[];
   text?: string;
 }
