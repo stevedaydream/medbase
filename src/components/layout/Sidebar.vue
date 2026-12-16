@@ -209,7 +209,8 @@ onUnmounted(() => {
 
     <!-- 版本號 -->
     <div class="px-3 pb-3 flex items-center gap-2">
-      <span class="ml-auto text-xs text-muted">v1.3.28</span>
+      <span class="text-xs text-muted truncate" title="Copyright © 2026 stevedaydream">© 2026 stevedaydream</span>
+      <span class="ml-auto shrink-0 text-xs text-muted">v1.4.0</span>
     </div>
 
     <!-- Drag ghost -->
