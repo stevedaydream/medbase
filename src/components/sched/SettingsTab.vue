@@ -10,8 +10,19 @@ import {
   type ShiftDef, type PayDay, type QuotaItem, type ShiftCategory, type FlagKey, type LeaveKind,
 } from "@/shared/sched/types";
 import { WEEKDAY_LABEL } from "@/shared/sched/calendar";
+import SubTabs from "./SubTabs.vue";
 
 const props = defineProps<{ canEdit: boolean }>();
+
+// ── 子標籤：四個區塊分開顯示
+type Section = "shifts" | "quota" | "leave" | "rules";
+const SECTIONS: { key: Section; label: string }[] = [
+  { key: "shifts", label: "班別" },
+  { key: "quota",  label: "月配額項目" },
+  { key: "leave",  label: "假勤參數" },
+  { key: "rules",  label: "檢核規則" },
+];
+const section = ref<Section>("shifts");
 const emit = defineEmits<{ toast: [msg: string] }>();
 const store = useSchedStore();
 
@@ -137,11 +148,14 @@ function resetRules() {
 </script>
 
 <template>
-  <div class="h-full overflow-y-auto p-5 space-y-8">
+  <div class="h-full flex flex-col">
+    <SubTabs v-model="section" :tabs="SECTIONS" />
+
+    <div class="flex-1 min-h-0 overflow-y-auto p-5 space-y-8">
     <div v-if="!canEdit" class="text-xs text-warning">班別、配額項目、檢核規則只有 super 可以修改</div>
 
     <!-- 班別 -->
-    <section class="space-y-2">
+    <section v-if="section === 'shifts'" class="space-y-2">
       <div class="flex items-center gap-2">
         <h2 class="text-sm font-semibold text-fg">班別</h2>
         <span class="text-xs text-muted">空白格：平日＝S1、週六＝H3；週日與國定假日不允許空白</span>
@@ -227,7 +241,7 @@ function resetRules() {
     </section>
 
     <!-- 配額項目 -->
-    <section class="space-y-2">
+    <section v-if="section === 'quota'" class="space-y-2">
       <div class="flex items-center gap-2">
         <h2 class="text-sm font-semibold text-fg">月配額項目</h2>
         <span class="text-xs text-muted">每項各有一組 V/X 餘數輪序；夜班配額轉出與 OFF 固定＝假日數固定套用在 N、OFF 項目</span>
@@ -276,7 +290,7 @@ function resetRules() {
     </section>
 
     <!-- 假勤參數（全院共用） -->
-    <section class="space-y-2 text-xs">
+    <section v-if="section === 'leave'" class="space-y-2 text-xs">
       <div class="flex items-center gap-2">
         <h2 class="text-sm font-semibold text-fg">假勤參數</h2>
         <span class="text-muted">全院共用；特休依到職週年給額度，期滿未休轉展延保留一年</span>
@@ -311,7 +325,7 @@ function resetRules() {
     </section>
 
     <!-- 檢核規則 -->
-    <section class="space-y-2 text-xs">
+    <section v-if="section === 'rules'" class="space-y-2 text-xs">
       <div class="flex items-center gap-2">
         <h2 class="text-sm font-semibold text-fg">檢核規則參數</h2>
         <span class="text-muted">違規只警告不阻擋；發布時列出未解決項目</span>
@@ -328,5 +342,6 @@ function resetRules() {
         <input v-model.number="store.rules.revertHours" type="number" min="0" :disabled="!canEdit" class="sched-input w-16" @change="persist('rules')" />
       </div>
     </section>
+    </div>
   </div>
 </template>

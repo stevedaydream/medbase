@@ -137,7 +137,7 @@ onUnmounted(() => {
     <template v-else>
       <div class="flex items-center gap-1 px-3 border-b border-hairline flex-shrink-0 text-xs">
         <button v-for="t in visibleTabs" :key="t.key"
-          class="px-3 py-2 border-b-2 -mb-px transition-colors"
+          class="px-3 py-2.5 border-b-2 -mb-px text-sm transition-colors"
           :class="tab === t.key ? 'border-accent text-fg font-semibold' : 'border-transparent text-muted hover:text-fg-secondary'"
           @click="tab = t.key">{{ t.label }}</button>
         <div class="ml-auto flex items-center gap-3 relative">

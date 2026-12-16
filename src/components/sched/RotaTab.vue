@@ -13,6 +13,7 @@ import {
   planHolidayImport, applyHolidayImport, earliestDate, TW_CALENDAR_URL, HOSPITAL_LEAVE_URL, type HolidayImportPlan, type TwCalDay,
 } from "@/shared/sched/holidayImport";
 import QuotaPreview from "./QuotaPreview.vue";
+import SubTabs from "./SubTabs.vue";
 
 /** isSuper：國定假日、春節、8-4 為全院共用，只有 super 可以修改（ADR-025） */
 const props = defineProps<{ isSuper: boolean }>();
@@ -23,12 +24,30 @@ const selYm = ref<string | null>(null);
 
 const STATUS_LABEL = { open: "開放預班", scheduling: "排班中", published: "已發布" } as const;
 
-const year = ref(String(new Date().getFullYear()));
-const years = computed(() => {
-  const ys = new Set<string>([year.value, String(Number(year.value) + 1)]);
-  for (const d of Object.keys(store.holidays.days)) ys.add(d.slice(0, 4));
-  return [...ys].sort();
+// ── 子標籤：四個區塊分開顯示；國定假日與春節依年度切換（左右箭頭）
+type Section = "months" | "holidays" | "cny" | "duty84";
+const SECTIONS: { key: Section; label: string; yearly: boolean }[] = [
+  { key: "months",   label: "配額標記",    yearly: false },
+  { key: "holidays", label: "國定假日與抽籤", yearly: true },
+  { key: "cny",      label: "春節輪值",    yearly: true },
+  { key: "duty84",   label: "8-4 輪值",   yearly: false },
+];
+const section = ref<Section>("months");
+const sectionYearly = computed(() => SECTIONS.find(x => x.key === section.value)!.yearly);
+
+const THIS_YEAR = String(new Date().getFullYear());
+const year = ref(THIS_YEAR);
+/** 可切換的年度範圍：資料最早一年（或今年）～ 資料最晚一年與明年取大者（明年用來匯入下一年度） */
+const yearBounds = computed(() => {
+  const ys = [THIS_YEAR, String(Number(THIS_YEAR) + 1),
+    ...Object.keys(store.holidays.days).map(d => d.slice(0, 4)),
+    ...store.holidays.cny.map(r => r.from.slice(0, 4))].map(Number);
+  return { min: Math.min(...ys), max: Math.max(...ys) };
 });
+function shiftYear(n: number) {
+  const y = Number(year.value) + n;
+  if (y >= yearBounds.value.min && y <= yearBounds.value.max) year.value = String(y);
+}
 
 const people = computed(() => [...store.people].sort((a, b) => a.order - b.order));
 /** 國定假日抽籤候選：該日期月份的排班名單（在職）；月份未建立時用最近月份，都沒有時用本群組人員 */
@@ -208,8 +227,10 @@ async function add84Date() {
 }
 
 // ── 春節 ────────────────────────────────────────────────────
+/** 選定年度的春節：「去年最後一天」的設定決定今年從誰起輪，所以列的是前一年 */
+const cnyRangesOfYear = computed(() => store.holidays.cny.map((r, i) => ({ r, i })).filter(({ r }) => r.from.startsWith(year.value)));
 const cnyYears = computed(() => {
-  const ys = new Set(store.holidays.cny.map(r => String(Number(r.from.slice(0, 4)) - 1)));
+  const ys = new Set(cnyRangesOfYear.value.map(({ r }) => String(Number(r.from.slice(0, 4)) - 1)));
   return [...ys].sort();
 });
 async function setLast(kind: "D" | "N", y: string, id: string) {
@@ -220,7 +241,7 @@ async function setLast(kind: "D" | "N", y: string, id: string) {
   await run(next ? ymOfDate(next.from) : null, `春節輪序起點調整（上次${kind === "D" ? "白八" : "夜八"}）`);
 }
 /** 春節區間每一天（含指定為一般日的） */
-const cnyDays = computed(() => cnyDutyRanges(store.holidays).flatMap(r => {
+const cnyDays = computed(() => cnyDutyRanges(store.holidays).filter(r => r.year === year.value).flatMap(r => {
   const out: string[] = [];
   for (let d = r.from; d <= r.to; d = addDays(d, 1)) out.push(d);
   return out;
@@ -349,9 +370,23 @@ async function clearJoin(id: string) {
 </script>
 
 <template>
-  <div class="h-full overflow-y-auto p-5 space-y-8 text-xs">
+  <div class="h-full flex flex-col text-xs">
+    <!-- 子標籤 + 年度（左右箭頭） -->
+    <SubTabs v-model="section" :tabs="SECTIONS">
+      <!-- 年度緊接在子標籤後面，不推到最右邊 -->
+      <div v-if="sectionYearly" class="ml-3 pl-3 border-l border-hairline flex items-center gap-1" role="group" aria-label="切換年度">
+        <button class="size-7 rounded-lg text-sm text-fg-secondary hover:bg-elevated disabled:opacity-30 cursor-pointer disabled:cursor-default"
+          :disabled="Number(year) <= yearBounds.min" aria-label="上一年" title="上一年" @click="shiftYear(-1)">‹</button>
+        <span class="min-w-14 text-center font-semibold text-fg tabular-nums">{{ year }} 年</span>
+        <button class="size-7 rounded-lg text-sm text-fg-secondary hover:bg-elevated disabled:opacity-30 cursor-pointer disabled:cursor-default"
+          :disabled="Number(year) >= yearBounds.max" aria-label="下一年" title="下一年" @click="shiftYear(1)">›</button>
+        <button v-if="year !== THIS_YEAR" class="ml-1 px-2 py-1 rounded text-muted hover:text-fg hover:bg-elevated cursor-pointer" @click="year = THIS_YEAR">回今年</button>
+      </div>
+    </SubTabs>
+
+    <div class="flex-1 min-h-0 overflow-y-auto p-5 space-y-8">
     <!-- 月份 -->
-    <section class="space-y-2">
+    <section v-if="section === 'months'" class="space-y-2">
       <div class="flex items-center gap-2">
         <h2 class="text-sm font-semibold text-fg">月份</h2>
         <span class="text-muted">系統自動維持下個月起 6 個月：前 3 個月預填 8-4、國定假日、週末輪序與春節，其餘為遠期（只開放登記休假）</span>
@@ -377,22 +412,15 @@ async function clearJoin(id: string) {
       </div>
     </section>
 
-    <div class="flex items-center gap-2">
-      <span class="text-fg-secondary">年度</span>
-      <select v-model="year" class="sched-input">
-        <option v-for="y in years" :key="y" :value="y">{{ y }}</option>
-      </select>
-    </div>
-
     <!-- 國定假日與抽籤 -->
-    <section class="space-y-2">
+    <section v-if="section === 'holidays'" class="space-y-2">
       <div class="flex items-center gap-2">
         <h2 class="text-sm font-semibold text-fg">國定假日與抽籤結果</h2>
         <span v-if="!isSuper" class="ml-auto text-muted">國定假日、春節、8-4 為全院共用，由 super 維護</span>
         <button v-else class="ml-auto px-2 py-1 border border-hairline rounded hover:bg-elevated disabled:opacity-40" :disabled="busy || importing"
           @click="fetchHolidayPlan">{{ importing ? "取得中…" : `↓ 從政府辦公日曆匯入 ${year} 年` }}</button>
       </div>
-      <p class="text-muted">抽籤在系統外進行，這裡填入每個國定假日 D、N 由誰上；春節區間內不抽籤。切換上方「年度」可匯入下一年度。
+      <p class="text-muted">抽籤在系統外進行，這裡填入每個國定假日 D、N 由誰上；春節區間內不抽籤。用上方的年度箭頭切到下一年，就能匯入下一年度。
         <button class="underline hover:text-accent" title="國定假日／院定休假（休假日仍須排值班）・需院內網路" @click="openUrl(HOSPITAL_LEAVE_URL)">📅 醫院公告休假 ↗</button>
       </p>
       <div v-if="importPlan" class="border border-accent/40 rounded p-3 space-y-2 bg-accent/5">
@@ -421,6 +449,7 @@ async function clearJoin(id: string) {
           <tr><th class="px-2 py-1">日期</th><th class="px-2">名稱</th><th class="px-2">D</th><th class="px-2">N</th><th></th></tr>
         </thead>
         <tbody>
+          <tr v-if="!holidaysOfYear.length"><td colspan="5" class="px-2 py-3 text-muted">{{ year }} 年尚無國定假日</td></tr>
           <tr v-for="[d, n] in holidaysOfYear" :key="d" class="border-t border-hairline">
             <td class="px-2 py-1 whitespace-nowrap">{{ d }}（{{ wd(d) }}）</td>
             <td class="px-2">{{ n }}</td>
@@ -463,13 +492,14 @@ async function clearJoin(id: string) {
     </section>
 
     <!-- 春節 -->
-    <section class="space-y-2">
+    <section v-if="section === 'cny'" class="space-y-2">
       <h2 class="text-sm font-semibold text-fg">春節輪值（全外科）</h2>
       <p class="text-muted">區間內病房合併：每天 D、N 各一人，依春節輪序往下輪。D 從去年最後一天白八的下一位接；
         有指定去年最後一天的夜八時，N 從那個人的下一位接，否則 N＝前一天的 D，第一天的 N 由今年最後一天的白八值（每人當年 1D1N）。
         醫院有上班的日子可改成「一般日」：不排春節輪值、不算國定假日，平日照常、週末照週末輪序。</p>
       <div class="flex items-center gap-2 flex-wrap">
-        <span v-for="(r, i) in store.holidays.cny" :key="r.from" class="px-2 py-0.5 rounded bg-elevated border border-hairline">
+        <span v-if="!cnyRangesOfYear.length" class="text-muted">{{ year }} 年尚未設定春節區間</span>
+        <span v-for="{ r, i } in cnyRangesOfYear" :key="r.from" class="px-2 py-0.5 rounded bg-elevated border border-hairline">
           放假 {{ r.from }} ～ {{ r.to }}<template v-if="store.holidays.cnyCloseDays">，輪值 {{ addDays(r.from, -store.holidays.cnyCloseDays) }} ～ {{ addDays(r.to, -store.holidays.cnyCloseDays) }}</template>
           <button v-if="isSuper" class="text-muted hover:text-danger ml-1" @click="removeCny(i)">×</button>
         </span>
@@ -615,7 +645,7 @@ async function clearJoin(id: string) {
     </section>
 
     <!-- 8-4 -->
-    <section class="space-y-2">
+    <section v-if="section === 'duty84'" class="space-y-2">
       <h2 class="text-sm font-semibold text-fg">8-4 輪值明細（全外科，最近 40 筆）</h2>
       <p class="text-muted">日期為每段連續休假的最後一天，春節輪值期間與春節放假（含開病房那天）不排；人選依人員名單順序接續、跳過 8-4 免輪。手動改人選後會保留，之後的日期接著往下輪。</p>
       <label class="flex items-center gap-1.5 w-fit" :class="isSuper ? 'cursor-pointer' : ''">
@@ -648,5 +678,6 @@ async function clearJoin(id: string) {
         </tbody>
       </table>
     </section>
+    </div>
   </div>
 </template>
