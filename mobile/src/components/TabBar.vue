@@ -4,6 +4,10 @@ import { computed, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { keyboardOpen } from '../lib/ui'
 import { can, canSchedule } from '../lib/access'
+import { companion, type Companion } from '../themes/registry'
+
+defineProps<{ showCompanion: boolean }>()
+const mascot = ref<Companion>()
 
 // 底部五個分頁（ADR-013）；「更多」用 ⋯，避免和篩選的 ☰ 撞圖示
 const TABS = [
@@ -32,11 +36,12 @@ function ripple(e: PointerEvent, to: string) {
 <template>
   <!-- Expanding Label：選中的分頁長成主色膠囊、文字滑出，其他分頁只留圖示 -->
   <nav v-show="!keyboardOpen"
-    class="fixed inset-x-0 bottom-0 z-30 bg-elevated border-t border-hairline flex items-center justify-evenly px-2"
-    :style="{ height: 'calc(var(--tabbar-h) + var(--safe-b))', paddingBottom: 'var(--safe-b)' }">
+    class="cat-tabs fixed inset-x-0 bottom-0 z-30 bg-elevated border-t border-hairline flex items-center justify-evenly px-2"
+    :style="{ height: 'calc(var(--tabbar-h) + var(--safe-b))', paddingBottom: 'var(--safe-b)', paddingTop: 'var(--companion-h, 0px)' }">
+    <component :is="companion" v-if="showCompanion && !keyboardOpen" ref="mascot" />
     <RouterLink v-for="t in tabs" :key="t.to" :to="t.to" :aria-label="t.label"
       class="tab" :class="{ active: t.match(route.path) }"
-      @pointerdown="ripple($event, t.to)">
+      @click="mascot?.visit?.($event.currentTarget as HTMLElement)" @pointerdown="ripple($event, t.to)">
       <UiIcon :name="t.icon" class="size-6 shrink-0" />
       <span class="label" aria-hidden="true">{{ t.label }}</span>
       <span v-for="r in ripples.filter(x => x.to === t.to)" :key="r.id" class="ripple" :style="{ left: `${r.x}px`, top: `${r.y}px` }" />

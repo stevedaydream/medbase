@@ -31,6 +31,7 @@ export const data = reactive({
   meta: {} as Record<string, Meta>,
   loaded: false,
   refreshing: false,
+  refreshSucceeded: false,
   offline: false,
   error: '',
 })
@@ -114,6 +115,7 @@ export async function pullRefresh(only?: RefreshKey[]): Promise<string> {
 
 async function runRefresh(force: boolean, only?: RefreshKey[]): Promise<void> {
   await loadCache()
+  data.refreshSucceeded = false
   data.refreshing = true
   data.error = ''
   const tables = (only ? TABLES.filter(t => only.includes(t)) : [...TABLES]).filter(allowed)
@@ -147,6 +149,7 @@ async function runRefresh(force: boolean, only?: RefreshKey[]): Promise<void> {
       }
     }
     data.offline = false
+    data.refreshSucceeded = failed.length === 0
     if (failed.length) data.error = `部分資料更新失敗：${failed.join('、')}，請稍後再試`
   } catch (e) {
     if (e instanceof ApiError && e.code === 'OFFLINE') data.offline = true

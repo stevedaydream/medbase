@@ -98,7 +98,7 @@ const FIELDS: [string, string][] = [
 
     <!-- 稿件 -->
     <div v-else-if="tab === 'manuscript'" class="p-4 space-y-3">
-      <p v-if="!sections.length" class="py-12 text-center text-sm text-muted">這篇論文還沒有稿件</p>
+      <p v-if="!sections.length" class="cat-empty py-12 text-center text-sm text-muted">這篇論文還沒有稿件</p>
       <template v-else>
         <div class="flex items-center gap-2">
           <span class="text-xs text-muted">全文 {{ totalWords.toLocaleString() }} 字</span>

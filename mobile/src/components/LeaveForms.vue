@@ -2,7 +2,7 @@
 import { ref, computed } from 'vue'
 import { doc, sched, syncSchedDocs } from '../lib/sched'
 import { gas } from '../lib/api'
-import { toast } from '../lib/ui'
+import { toast, saved } from '../lib/ui'
 import {
   compAccrueOf, normalizeLeaveRules, hourlyOf, monthlyCounted, hasDutyPay, packDutyPay, unpackDutyPay,
   type LeaveOpen, type LeaveRules, type PaySetting, type Salary,
@@ -72,7 +72,7 @@ async function save() {
     }
     if (r.ok === false) { toast(r.error ?? '儲存失敗'); return }
     if (props.mode === 'open') await syncSchedDocs()
-    toast('已儲存')
+    saved('已儲存')
     emit('saved', value)
   } catch (e) {
     toast((e as Error).message)

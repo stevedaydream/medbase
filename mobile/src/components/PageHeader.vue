@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { useRouter } from 'vue-router'
+import { catActive, decor, fx, pack, playful } from '../themes/registry'
 import { data } from '../lib/data'
 
 /** 頁首：標題、返回（選填）、離線／更新中狀態 */
@@ -13,14 +14,17 @@ const router = useRouter()
       <button v-if="back" @click="router.back()" class="-ml-2 w-9 h-9 text-xl text-fg-secondary" aria-label="返回">‹</button>
       <h1 class="flex-1 min-w-0 truncate text-base font-bold text-fg"><slot name="title">{{ title }}</slot></h1>
       <span v-if="data.refreshing" class="flex items-center gap-1.5 text-xs text-muted" role="status">
-        <span class="spin" aria-hidden="true" />更新中…
+        <component v-if="catActive && fx==='full'" :is="pack?.Mouse" />
+        <span v-else-if="!catActive || fx!=='off'" class="spin" aria-hidden="true" />{{ catActive && playful ? '喵～更新中…' : '更新中…' }}
       </span>
       <span v-else-if="data.offline" class="text-xs text-warning font-bold">離線</span>
       <slot name="right" />
     </div>
     <slot />
     <!-- 更新中：頁首底線跑一條主色進度條 -->
-    <span v-if="data.refreshing" class="bar" aria-hidden="true" />
+    <component v-if="catActive && decor==='full'" :is="pack?.Scene" mode="header"
+      :motion="fx" :busy="data.refreshing" :success="data.refreshSucceeded" />
+    <span v-if="data.refreshing && !(catActive && decor==='full' && fx==='full')" class="bar" aria-hidden="true" />
   </header>
 </template>
 

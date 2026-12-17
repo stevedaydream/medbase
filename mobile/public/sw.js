@@ -4,7 +4,27 @@
 // - /api/*：一律走網路、不快取（含個人資料與密碼）
 // 資料的離線快取由 App 自己存在 IndexedDB，不經過這裡
 const CACHE = 'medbase-v3';
-const SHELL = ['/', '/manifest.json', '/icon-192.png'];
+const SHELL = ['/', '/manifest.json', '/icon-192.png', /* APP_FILES */];
+const CAT = [/* CAT_FILES */];
+
+async function cacheCat(download) {
+  if (!CAT.length) return false;
+  const cache = await caches.open(CACHE);
+  await Promise.all(CAT.map(async url => {
+    const hit = await cache.match(url, { ignoreVary: true });
+    if (hit?.ok && !hit.headers.get('content-type')?.includes('text/html')) return;
+    if (!download) throw new Error('not cached');
+    const res = await fetch(url);
+    if (!res.ok || res.headers.get('content-type')?.includes('text/html')) throw new Error('asset missing');
+    await cache.put(url, res);
+  }));
+  return true;
+}
+self.addEventListener('message', event => {
+  if (!['check-cat','cache-cat'].includes(event.data?.type) || !event.ports[0]) return;
+  event.waitUntil(cacheCat(event.data.type === 'cache-cat').catch(() => false)
+    .then(ready => event.ports[0].postMessage(ready)));
+});
 
 self.addEventListener('install', (event) => {
   event.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)));
@@ -12,10 +32,7 @@ self.addEventListener('install', (event) => {
 });
 
 self.addEventListener('activate', (event) => {
-  event.waitUntil(
-    caches.keys().then(keys => Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k))))
-  );
-  self.clients.claim();
+  event.waitUntil(self.clients.claim());
 });
 
 self.addEventListener('fetch', (event) => {
@@ -26,21 +43,27 @@ self.addEventListener('fetch', (event) => {
 
   if (req.mode === 'navigate') {
     event.respondWith(
-      fetch(req).then(res => {
-        const copy = res.clone();
-        caches.open(CACHE).then(c => c.put('/', copy));
+      fetch(req).then(async res => {
+        if (res.ok && res.headers.get('content-type')?.includes('text/html')) {
+          const cache = await caches.open(CACHE);
+          await cache.put('/', res.clone()).catch(() => {});
+        }
         return res;
-      }).catch(() => caches.match('/'))
+      }).catch(() => caches.match('/', { cacheName: CACHE, ignoreVary: true }))
     );
     return;
   }
 
-  if (url.pathname.startsWith('/assets/')) {
+  if (url.pathname.startsWith('/assets/') || ['/icon-192.png', '/manifest.json'].includes(url.pathname)) {
     event.respondWith(
-      caches.match(req).then(hit => hit || fetch(req).then(res => {
+      // 預載與頁面請求的 Origin 標頭可能不同，僅同源公開靜態檔共用快取。
+      caches.match(req, { cacheName: CACHE, ignoreVary: true }).then(hit => hit || fetch(req).then(async res => {
         // 舊檔名的檔案已不存在時，Vercel 會回 index.html：不能把它當程式檔快取起來
         const type = res.headers.get('content-type') || '';
-        if (res.ok && !type.includes('text/html')) { const copy = res.clone(); caches.open(CACHE).then(c => c.put(req, copy)); }
+        if (res.ok && !type.includes('text/html')) {
+          const cache = await caches.open(CACHE);
+          await cache.put(req, res.clone()).catch(() => {});
+        }
         return res;
       }))
     );

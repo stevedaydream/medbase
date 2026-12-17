@@ -16,6 +16,9 @@ body {
 }
 
 table { font-variant-numeric: tabular-nums; }
+:root.large-mobile { font-size:112.5% }
+:root[data-skin="cat"][data-tone="dark"] { --color-sunken:#17172c; --color-surface:#23233e }
+:root[data-skin="cat"][data-tone="light"] { --color-sunken:#ffedda; --color-surface:#fff8e9 }
 
 /* 底部分頁列與底部搜尋列的高度，頁面內容據此留白 */
 :root {
@@ -27,6 +30,7 @@ table { font-variant-numeric: tabular-nums; }
   --kb: 0px;
 }
 
+.with-companion { --companion-h: 44px; --tabbar-h: calc(3.5rem + var(--companion-h)); }
 .pad-tabbar { padding-bottom: calc(var(--tabbar-h) + var(--safe-b) + 1rem); }
 .pad-search { padding-bottom: calc(var(--tabbar-h) + var(--search-h) + var(--safe-b) + 1rem); }
 .safe-top   { padding-top: var(--safe-t); }

@@ -32,7 +32,7 @@ const toolLink = (id: string) => `/tool/${id}`
 <template>
   <div class="pad-tabbar">
     <PageHeader :title="entry?.name ?? '症狀'" back />
-    <p v-if="!entry" class="py-12 text-center text-sm text-muted">找不到這個症狀</p>
+    <p v-if="!entry" class="cat-empty py-12 text-center text-sm text-muted">找不到這個症狀</p>
     <div v-else class="p-4 space-y-4">
       <div v-if="entry.spec.status === 'literature'" class="p-3 rounded-xl bg-warning/15 border border-warning/40 text-xs font-bold text-warning">
         ⚠ {{ STATUS_LABELS.literature }}：依國際指引與教科書整理

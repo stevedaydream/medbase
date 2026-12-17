@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref, computed, watch } from 'vue'
+import { catActive, pack, fx } from '../themes/registry'
 import { sched, doc } from '../lib/sched'
 import { saveCny } from '../lib/schedOps'
 import { toast } from '../lib/ui'
@@ -221,7 +222,8 @@ async function cancelSwap(g: { group: string; text: string; from: string }) {
               placeholder="1 王小明&#10;2 陳小華 (2028需值班)&#10;3 林小美"></textarea>
             <button class="w-full h-10 rounded-xl bg-accent text-white font-bold flex items-center justify-center gap-2"
               :class="busy ? 'cursor-wait' : 'disabled:opacity-40'" :disabled="busy || !paste.trim()" @click="applyPaste">
-              <span v-if="busy" class="btn-spin" aria-hidden="true" />{{ busy ? '更新中…' : '套用名單' }}
+              <component v-if="busy && catActive && fx==='full'" :is="pack?.Mouse" />
+              <span v-else-if="busy && (!catActive || fx!=='off')" class="btn-spin" aria-hidden="true" />{{ busy ? '更新中…' : '套用名單' }}
             </button>
           </div>
           <div class="space-y-1">
@@ -313,7 +315,8 @@ async function cancelSwap(g: { group: string; text: string; from: string }) {
           <button class="flex-1 h-10 rounded-xl border border-hairline font-bold" :disabled="busy" @click="pick = null">取消</button>
           <button class="flex-1 h-10 rounded-xl bg-accent text-white font-bold flex items-center justify-center gap-2"
             :class="busy ? 'cursor-wait' : 'disabled:opacity-40'" :disabled="busy || !swapTo || (swapMode === 'swap' && !swapBack)" @click="confirmSwap">
-            <span v-if="busy" class="btn-spin" aria-hidden="true" />{{ busy ? '更新中…' : '確定' }}
+            <component v-if="busy && catActive && fx==='full'" :is="pack?.Mouse" />
+              <span v-else-if="busy && (!catActive || fx!=='off')" class="btn-spin" aria-hidden="true" />{{ busy ? '更新中…' : '確定' }}
           </button>
         </div>
       </div>

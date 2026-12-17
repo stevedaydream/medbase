@@ -2,8 +2,14 @@ import { ref, onMounted, onUnmounted } from 'vue'
 
 // ── 提示訊息 ─────────────────────────────────────────────────────
 export const toastMsg = ref('')
+export const savedToast = ref(false)
+export function saved(msg: string) {
+  toast(msg)
+  savedToast.value = true
+}
 let toastTimer: ReturnType<typeof setTimeout> | null = null
 export function toast(msg: string, ms = 2200) {
+  savedToast.value = false
   toastMsg.value = msg
   if (toastTimer) clearTimeout(toastTimer)
   toastTimer = setTimeout(() => { toastMsg.value = '' }, ms)

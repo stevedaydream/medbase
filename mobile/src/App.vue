@@ -8,7 +8,8 @@ import { loadCache, refresh, data } from './lib/data'
 import { refreshAccess, routeAllowed } from './lib/access'
 import { sched, syncSchedDocs } from './lib/sched'
 import { computed, onMounted, onUnmounted } from 'vue'
-import { toastMsg, toast, installLongPressFullText } from './lib/ui'
+import { savedToast, toastMsg, toast, installLongPressFullText } from './lib/ui'
+import { companion, protectedPage, catActive, fx, pack } from './themes/registry'
 import { autoEnsureMonths } from './lib/schedOps'
 import { installPullRefresh, pullDistance, pulling, PULL_THRESHOLD } from './lib/pull'
 
@@ -16,7 +17,23 @@ installPullRefresh()
 installLongPressFullText()
 
 const route = useRoute()
+const showCompanion = computed(() => !!companion.value && !!session.user && route.path !== '/login')
 const router = useRouter()
+const mist = ref(0)
+let backwards = false
+let position = history.state?.position ?? 0
+watch(() => route.path, (path, old) => {
+  const next = history.state?.position ?? position
+  backwards = next < position
+  position = next
+  protectedPage.value = /^\/emergency\/?$/i.test(path) || session.locked
+  if (old && !/^\/emergency\/?$/i.test(old) && catActive.value && fx.value !== 'off') mist.value++
+  else mist.value = 0
+}, { immediate: true, flush: 'sync' })
+watch(() => session.locked, locked => {
+  protectedPage.value = locked || /^\/emergency\/?$/i.test(route.path)
+  mist.value = 0
+}, { flush: 'sync' })
 
 // 登入後：先顯示手機快取，再取得最新權限（ADR-026）後背景更新（ADR-013）
 watch(() => session.user?.his, (his) => {
@@ -84,12 +101,16 @@ onUnmounted(() => document.removeEventListener('visibilitychange', onVisible))
 </script>
 
 <template>
-  <div class="min-h-full bg-sunken text-fg" :class="route.path === '/' ? 'accent-indigo' : 'accent-cyan'">
+  <div class="min-h-full bg-sunken text-fg" :class="[route.path === '/' ? 'accent-indigo' : 'accent-cyan', { 'with-companion': showCompanion, 'cat-paper': catActive && route.path !== '/schedule' }]">
     <div v-if="offline" data-no-pull class="sticky top-0 z-[60] px-4 py-1.5 bg-warning text-white text-xs font-bold text-center safe-top">
       目前離線{{ dataTime ? `（資料時間 ${dataTime}）` : '' }}
     </div>
     <RouterView />
-    <TabBar v-if="session.user && route.path !== '/login'" />
+    <div v-if="mist && catActive && fx!=='off'" :key="mist" class="cat-mist" aria-hidden="true"
+      :class="{ reverse:backwards, simple:fx==='lite' }" @animationend.self="mist=0">
+      <i v-if="fx==='full'" />
+    </div>
+    <TabBar v-if="session.user && route.path !== '/login'" :show-companion="showCompanion" />
 
     <!-- 閒置上鎖 -->
     <div v-if="session.user && session.locked" data-no-pull class="fixed inset-0 z-[100] bg-sunken flex items-center justify-center p-6">
@@ -116,14 +137,15 @@ onUnmounted(() => document.removeEventListener('visibilitychange', onVisible))
     <!-- 下拉更新 -->
     <div v-if="pullDistance > 0" class="fixed left-1/2 z-[90] -translate-x-1/2 pointer-events-none"
       :style="{ top: `calc(var(--safe-t) + ${pullDistance - 36}px)` }">
-      <div class="w-9 h-9 rounded-full bg-surface border border-hairline shadow-lg flex items-center justify-center text-accent text-lg"
-        :class="{ 'animate-spin': pulling }"
-        :style="pulling ? {} : { transform: `rotate(${pullDistance / PULL_THRESHOLD * 270}deg)`, opacity: Math.min(1, pullDistance / PULL_THRESHOLD) }">↻</div>
+      <component v-if="catActive && fx==='full'" :is="pack?.Pull" :busy="pulling" :distance="pullDistance / PULL_THRESHOLD" />
+      <div v-else class="w-9 h-9 rounded-full bg-surface border border-hairline shadow-lg flex items-center justify-center text-accent text-lg"
+        :class="{ 'animate-spin': pulling && (!catActive || fx!=='off') }"
+        :style="pulling || (catActive && fx==='off') ? {} : { transform: `rotate(${pullDistance / PULL_THRESHOLD * 270}deg)`, opacity: Math.min(1, pullDistance / PULL_THRESHOLD) }">↻</div>
     </div>
 
     <!-- 提示 -->
     <Transition name="toast">
-      <div v-if="toastMsg" class="fixed left-1/2 -translate-x-1/2 z-[110] max-w-[90vw] px-4 py-2.5 rounded-xl bg-fg text-sunken text-sm font-bold shadow-xl"
+      <div v-if="toastMsg" :class="{ 'cat-saved': savedToast && catActive && fx==='full' }" class="fixed left-1/2 -translate-x-1/2 z-[110] max-w-[90vw] px-4 py-2.5 rounded-xl bg-fg text-sunken text-sm font-bold shadow-xl"
         :style="{ bottom: 'calc(var(--tabbar-h) + var(--search-h) + var(--safe-b) + 1rem)' }">
         {{ toastMsg }}
       </div>

@@ -84,7 +84,7 @@ const placeholder = computed(() => {
 
     <div v-if="!q.trim()" class="p-4 space-y-4">
       <p v-if="empty && data.refreshing" class="text-sm text-muted">第一次使用，正在下載資料…</p>
-      <p v-else-if="empty && data.offline" class="text-sm text-warning">目前離線，這支手機還沒有資料</p>
+      <p v-else-if="empty && data.offline" class="cat-empty text-sm text-warning">目前離線，這支手機還沒有資料</p>
       <RouterLink v-if="can('care')" to="/care" class="flex items-center gap-4 px-4 py-3 rounded-xl bg-danger/5 border border-danger/25 text-danger">
         <UiIcon name="care" class="size-7" />
         <span class="font-bold text-lg">處置及臨床工具<span class="block text-sm font-normal">症狀、數值、藥物、工具</span></span>
@@ -107,7 +107,7 @@ const placeholder = computed(() => {
     </div>
 
     <div v-else class="p-4">
-      <p v-if="!results.length" class="py-12 text-center text-sm text-muted">找不到「{{ q }}」</p>
+      <p v-if="!results.length" class="cat-empty py-12 text-center text-sm text-muted">找不到「{{ q }}」</p>
       <div v-else class="divide-y divide-hairline">
         <div v-for="(h, i) in results" :key="i" class="flex items-center gap-2 px-4 py-3">
           <button @click="h.to && router.push(h.to)" class="flex-1 min-w-0 flex items-center gap-2 text-left">

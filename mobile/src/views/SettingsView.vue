@@ -7,7 +7,8 @@ import { isAdmin, refreshAccess, saveMatrix, canSchedule } from '../lib/access'
 import ShiftColorPicker from '../components/ShiftColorPicker.vue'
 import { FEATURES, MATRIX_IDENTITIES, IDENTITY_LABELS, type AccessMatrix, type FeatureKey, type MatrixIdentity } from '@shared/mobileAccess'
 import { usePullRefresh } from '../lib/pull'
-import { themeMode, applyTheme, fmtTime, toast, type ThemeMode } from '../lib/ui'
+import { themeMode, applyTheme, fmtTime, toast, saved, type ThemeMode } from '../lib/ui'
+import ThemePicker from '../themes/ThemePicker.vue'
 import { geminiKey, saveGeminiKey, geminiModel, geminiModels, saveGeminiModel, loadGeminiModels } from '../lib/gemini'
 import { modelOptions } from '@shared/geminiModels'
 import { linkCodeApi } from '../lib/api'
@@ -79,7 +80,7 @@ onMounted(() => { void refreshModels(false) })
 function saveKey() {
   saveGeminiKey(keyDraft.value.trim())
   if (keyDraft.value.trim()) void refreshModels(true)
-  toast(keyDraft.value.trim() ? '已儲存 Gemini 金鑰' : '已清除 Gemini 金鑰')
+  saved(keyDraft.value.trim() ? '已儲存 Gemini 金鑰' : '已清除 Gemini 金鑰')
 }
 
 async function doRefresh() {
@@ -109,7 +110,7 @@ async function onSaveMatrix() {
   savingMatrix.value = true
   try {
     matrix.value = await saveMatrix(matrix.value)
-    toast('已儲存：其他人下次開啟 App 或下拉更新時生效')
+    saved('已儲存：其他人下次開啟 App 或下拉更新時生效')
   } catch (e) {
     toast(`儲存失敗：${(e as Error).message}`)
   } finally {
@@ -268,6 +269,7 @@ const THEMES: { key: ThemeMode; label: string }[] = [
           <button v-for="t in THEMES" :key="t.key" @click="applyTheme(t.key)" class="h-9 rounded-lg"
             :class="themeMode === t.key ? 'bg-surface text-accent shadow-sm' : 'text-muted'">{{ t.label }}</button>
         </div>
+        <ThemePicker />
       </section>
 
       <p class="text-center text-xs text-muted">MedBase Mobile v{{ version }}</p>

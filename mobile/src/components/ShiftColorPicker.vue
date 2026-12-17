@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { ref, computed, onMounted } from 'vue'
 import { doc, loadSchedCache } from '../lib/sched'
-import { myColors, loadMyColors, saveMyColors } from '../lib/shiftColors'
-import { toast } from '../lib/ui'
+import { readableShift, myColors, loadMyColors, saveMyColors } from '../lib/shiftColors'
+import { toast, saved } from '../lib/ui'
 import { COLOR_PALETTE, colorOf, textOn, type ShiftColorPrefs } from '@shared/sched/palette'
 import { DEFAULT_SHIFTS, type ShiftDef } from '@shared/sched/types'
 
@@ -18,7 +18,7 @@ onMounted(async () => {
   draft.value = JSON.parse(JSON.stringify(myColors.value))
 })
 
-const colorOfCode = (s: ShiftDef) => draft.value[s.code] ?? colorOf(s.color)
+const colorOfCode = (s: ShiftDef) => readableShift(draft.value[s.code] ?? colorOf(s.color))
 const dirty = computed(() => JSON.stringify(draft.value) !== JSON.stringify(myColors.value))
 
 function pick(code: string, bg: string, text = textOn(bg)) {
@@ -32,7 +32,7 @@ async function save() {
   saving.value = true
   try {
     await saveMyColors(draft.value)
-    toast('已儲存班表顏色')
+    saved('已儲存班表顏色')
   } catch (e) {
     toast(`儲存失敗：${(e as Error).message}`)
   } finally {

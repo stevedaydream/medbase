@@ -3,6 +3,23 @@ import { ref, computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { apiLogin, ApiError } from '../lib/api'
 import { session, setLoggedIn, type MobileUser } from '../lib/session'
+import { catActive, chooseSkin, decor, fx, loadError, pack, reduceMotion } from '../themes/registry'
+import { onUnmounted } from 'vue'
+
+const looking = ref<'up' | 'down' | ''>('')
+const waving = ref(false)
+let pawTimer = 0
+function reach(side: 'up' | 'down') {
+  if (side !== looking.value) {
+    clearTimeout(pawTimer)
+    waving.value = false
+  }
+  looking.value = side
+  if (!catActive.value || fx.value !== 'full' || waving.value) return
+  waving.value = true
+  pawTimer = window.setTimeout(() => { waving.value = false }, side === 'up' ? 370 : 610)
+}
+onUnmounted(() => clearTimeout(pawTimer))
 
 /**
  * 以通訊錄的 HIS 帳號＋HIS 密碼登入（ADR-013）。
@@ -20,8 +37,7 @@ const shake = ref(false)
 type Phase = 'idle' | 'loading' | 'success' | 'flipped'
 const phase = ref<Phase>('idle')
 const welcomeName = ref('')
-const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-const wait = (ms: number) => new Promise(r => setTimeout(r, reduceMotion ? 0 : ms))
+const wait = (ms: number) => new Promise(r => setTimeout(r, reduceMotion.value || (catActive.value && fx.value !== 'full') ? 0 : ms))
 
 const canSubmit = computed(() => !!his.value.trim() && !!password.value && phase.value === 'idle')
 
@@ -74,21 +90,24 @@ const initial = computed(() => welcomeName.value.slice(-2) || '你')
         <!-- 正面：登入表單 -->
         <form @submit.prevent="submit" class="glass face front p-6 space-y-4" :inert="phase === 'flipped'">
           <div>
-            <div class="size-10 rounded-xl bg-accent text-white grid place-items-center text-lg font-black shadow-lg">M</div>
+            <component v-if="catActive && decor!=='off'" :is="pack?.Scene" mode="login" :motion="fx" />
+            <div v-else class="size-10 rounded-xl bg-accent text-white grid place-items-center text-lg font-black shadow-lg">M</div>
             <h1 class="mt-4 text-2xl font-black text-fg">歡迎回來</h1>
             <p class="mt-1 text-sm text-fg-secondary">以 HIS 帳號與密碼登入 MedBase</p>
           </div>
           <p v-if="session.notice" class="px-3 py-2 rounded-xl bg-warning/10 text-warning text-sm font-bold">{{ session.notice }}</p>
 
-          <label class="field">
+          <label class="field account">
             <span class="field-label">HIS 帳號（員工編號）</span>
-            <input v-model="his" inputmode="numeric" autocomplete="username" autocapitalize="off" autocorrect="off"
+            <input v-model="his" @focus="reach('up')" @input="reach('up')" @blur="looking=''" inputmode="numeric" autocomplete="username" autocapitalize="off" autocorrect="off"
               :disabled="phase !== 'idle'" class="field-input font-mono" />
+            <span v-if="catActive && decor!=='off'" class="climber" aria-hidden="true"
+              :class="[looking,{ waving }]" />
           </label>
           <label class="field">
             <span class="field-label">HIS 密碼</span>
             <span class="flex items-center">
-              <input v-model="password" :type="showPw ? 'text' : 'password'" autocomplete="current-password"
+              <input v-model="password" @focus="reach('down')" @input="reach('down')" @blur="looking=''" :type="showPw ? 'text' : 'password'" autocomplete="current-password"
                 :disabled="phase !== 'idle'" class="field-input flex-1 min-w-0" />
               <button type="button" class="eye" :aria-label="showPw ? '隱藏密碼' : '顯示密碼'" @click="showPw = !showPw">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" class="size-5">
@@ -107,6 +126,8 @@ const initial = computed(() => welcomeName.value.slice(-2) || '你')
             <button type="submit" :disabled="!canSubmit && phase === 'idle'" class="submit" :class="phase"
               :aria-label="phase === 'loading' ? '登入中' : phase === 'idle' ? '登入' : '登入成功'">
               <span v-if="phase === 'idle'" class="submit-text">登入</span>
+              <component v-else-if="phase==='loading' && catActive && fx==='full'" :is="pack?.Mouse" />
+              <span v-else-if="phase==='loading' && catActive && fx==='off'">…</span>
               <span v-else-if="phase === 'loading'" class="spinner" />
               <svg v-else viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" class="check">
                 <path d="M5 12.5l4.5 4.5L19 7.5" />
@@ -116,6 +137,9 @@ const initial = computed(() => welcomeName.value.slice(-2) || '你')
           <p class="text-xs text-muted leading-relaxed">
             帳密與院內 HIS 相同，須已登錄於 MedBase 通訊錄。醫院變更密碼後，請同步更新通訊錄。
           </p>
+          <button type="button" class="text-sm font-bold text-accent w-full min-h-10" :disabled="phase!=='idle'"
+            @click="chooseSkin(catActive ? 'default' : 'cat')">{{ catActive ? '切換預設主題' : '試用喵咪主題' }}</button>
+          <p v-if="!catActive && loadError" class="text-sm text-muted">{{ loadError }}</p>
         </form>
 
         <!-- 背面：打招呼 -->

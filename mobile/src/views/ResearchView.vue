@@ -81,7 +81,7 @@ const TONE: Record<string, string> = { neutral: 'bg-sunken text-fg-secondary', w
         </button>
       </div>
       <p v-if="error" class="text-sm text-danger">{{ error }}</p>
-      <p v-if="!projects.length" class="py-12 text-center text-sm text-muted">{{ showArchived ? '沒有封存的專案' : '雲端備份裡沒有進行中的專案' }}</p>
+      <p v-if="!projects.length" class="cat-empty py-12 text-center text-sm text-muted">{{ showArchived ? '沒有封存的專案' : '雲端備份裡沒有進行中的專案' }}</p>
       <RouterLink v-for="p in projects" :key="String(p.id)" :to="`/research/${p.id}`" class="block rounded-2xl bg-surface border border-hairline p-4">
         <div class="flex items-center gap-2 mb-1">
           <span class="rounded-full px-2 py-0.5 text-xs font-bold" :class="TONE[stageMeta(String(p.stage)).tone]">{{ stageMeta(String(p.stage)).label }}</span>

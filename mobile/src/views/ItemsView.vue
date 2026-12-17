@@ -92,7 +92,7 @@ usePullRefresh(() => pullRefresh(['items', 'sets']))
     </PageHeader>
 
     <div v-if="showSets" class="p-4">
-      <p v-if="!matching.length" class="py-12 text-center text-sm text-muted">找不到符合條件的套組</p>
+      <p v-if="!matching.length" class="cat-empty py-12 text-center text-sm text-muted">找不到符合條件的套組</p>
       <div v-else class="rounded-xl bg-elevated border border-hairline divide-y divide-hairline">
         <RouterLink v-for="s in matching" :key="s.setId" :to="`/sets/sets/${s.setId}`" class="flex items-center gap-3 p-3">
           <div class="flex-1 min-w-0">
@@ -104,10 +104,10 @@ usePullRefresh(() => pullRefresh(['items', 'sets']))
       </div>
     </div>
     <div v-else class="py-2">
-      <p v-if="!items.length" class="py-12 text-center text-sm text-muted">尚無資料</p>
-      <p v-else-if="!filtered.length" class="py-12 text-center text-sm text-muted">找不到符合條件的品項</p>
+      <p v-if="!items.length" class="cat-empty py-12 text-center text-sm text-muted">尚無資料</p>
+      <p v-else-if="!filtered.length" class="cat-empty py-12 text-center text-sm text-muted">找不到符合條件的品項</p>
       <section v-for="sec in sections" :key="sec.key">
-        <h2 v-if="sec.title" class="sticky top-[5.75rem] z-10 px-4 py-2 bg-sunken border-y border-hairline text-lg font-bold text-fg">
+        <h2 v-if="sec.title" class="section-anchor sticky top-[5.75rem] z-10 px-4 py-2 bg-sunken border-y border-hairline text-lg font-bold text-fg">
           {{ sec.title }} <span class="text-xs font-normal text-muted">{{ sec.items.length }} 筆</span>
         </h2>
         <div v-for="m in sec.items" :key="m.hospital_code" class="px-4 py-2.5 border-b border-hairline bg-surface">

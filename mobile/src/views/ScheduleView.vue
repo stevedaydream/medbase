@@ -284,7 +284,7 @@ const fmtTime = (iso: string) => { const d = new Date(iso); return `${d.getMonth
       <SwapInbox v-if="sched.me" ref="inbox" :me="sched.me.id" :name-of="nameOf" @changed="loadSchedule(true); syncSchedDocs()" />
       <p v-if="sLoading" class="py-12 text-center text-sm text-muted">載入中…</p>
       <p v-else-if="sError" class="py-12 text-center text-sm text-danger">{{ sError }}</p>
-      <p v-else-if="!rows.length" class="py-12 text-center text-sm text-muted">此月尚無已發布的班表</p>
+      <p v-else-if="!rows.length" class="cat-empty py-12 text-center text-sm text-muted">此月尚無已發布的班表</p>
       <p v-else-if="!myRow" class="mx-4 p-4 rounded-2xl bg-surface border border-hairline text-sm text-fg-secondary">此月班表沒有你的班（{{ myName }}）</p>
       <template v-else>
         <div class="grid grid-cols-7 gap-1 px-3">
@@ -321,7 +321,7 @@ const fmtTime = (iso: string) => { const d = new Date(iso); return `${d.getMonth
         <button @click="moveS(1)" class="w-10 h-10 rounded-xl bg-surface border border-hairline text-lg">›</button>
       </div>
       <p v-if="sLoading" class="py-12 text-center text-sm text-muted">載入中…</p>
-      <p v-else-if="!rows.length" class="py-12 text-center text-sm text-muted">此月尚無已發布的班表</p>
+      <p v-else-if="!rows.length" class="cat-empty py-12 text-center text-sm text-muted">此月尚無已發布的班表</p>
       <div v-else ref="tableBox" class="overflow-x-auto">
         <table class="text-sm border-separate border-spacing-0 min-w-max">
           <thead>
@@ -367,7 +367,7 @@ const fmtTime = (iso: string) => { const d = new Date(iso); return `${d.getMonth
       <p v-else-if="!sched.me" class="mx-4 p-4 rounded-2xl bg-surface border border-hairline text-sm text-fg-secondary">
         你（HIS {{ session.user?.his }}）不在排班名單中，無法登記預班，請洽排班者。
       </p>
-      <p v-else-if="!openYms.length" class="py-12 text-center text-sm text-muted">目前沒有開放預班的月份</p>
+      <p v-else-if="!openYms.length" class="cat-empty py-12 text-center text-sm text-muted">目前沒有開放預班的月份</p>
       <template v-else>
         <div class="flex items-center justify-between px-4 mb-2">
           <button @click="pYM = openYms[pIdx - 1]" :disabled="pIdx <= 0" class="w-10 h-10 rounded-xl bg-surface border border-hairline text-lg disabled:opacity-30">‹</button>

@@ -21,7 +21,7 @@ const LINKS = computed(() => ALL.filter(l => routeAllowed(l.to)))
     <PageHeader title="更多" />
     <nav class="p-4 space-y-2">
       <RouterLink v-for="l in LINKS" :key="l.to" :to="l.to"
-        class="flex items-center gap-3 p-4 rounded-2xl bg-surface border border-hairline active:bg-raised">
+        class="cat-card flex items-center gap-3 p-4 rounded-2xl bg-surface border border-hairline active:bg-raised">
         <span class="text-2xl w-9 text-center">{{ l.icon }}</span>
         <span class="flex-1 min-w-0">
           <span class="block font-bold text-fg">{{ l.label }}</span>

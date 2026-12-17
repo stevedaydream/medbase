@@ -1,0 +1,377 @@
+{
+  "version": 1,
+  "units": "px",
+  "layout": "horizontal",
+  "origin": "top-left",
+  "sprites": {
+    "cat": {
+      "file": "cat.png",
+      "width": 48,
+      "height": 40,
+      "frameMs": [
+        100,
+        100,
+        100,
+        100,
+        100,
+        100,
+        100,
+        100,
+        100,
+        120,
+        120,
+        120,
+        400,
+        400,
+        400,
+        400
+      ],
+      "anchor": [
+        23,
+        39
+      ],
+      "clips": {
+        "walk": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7
+        ],
+        "crouch": [
+          8,
+          9
+        ],
+        "pounce": [
+          10
+        ],
+        "land": [
+          11
+        ],
+        "sleep": [
+          12,
+          13,
+          14,
+          15
+        ]
+      }
+    },
+    "mouse-wheel": {
+      "file": "mouse-wheel.png",
+      "width": 24,
+      "height": 24,
+      "frameMs": [
+        80,
+        80,
+        80,
+        80,
+        80,
+        80,
+        80,
+        80
+      ]
+    },
+    "butterfly": {
+      "file": "butterfly.png",
+      "width": 14,
+      "height": 12,
+      "frameMs": [
+        90,
+        80,
+        90,
+        80
+      ]
+    },
+    "bed": {
+      "file": "bed.png",
+      "width": 48,
+      "height": 12,
+      "frameMs": [
+        1000
+      ]
+    },
+    "zzz": {
+      "file": "zzz.png",
+      "width": 18,
+      "height": 18,
+      "frameMs": [
+        350,
+        350,
+        500
+      ]
+    },
+    "groom": {
+      "file": "groom.png",
+      "width": 48,
+      "height": 40,
+      "frameMs": [
+        400,
+        130,
+        120,
+        90,
+        100,
+        90,
+        120,
+        120,
+        150
+      ],
+      "anchor": [
+        23,
+        39
+      ]
+    },
+    "swat": {
+      "file": "swat.png",
+      "width": 48,
+      "height": 40,
+      "frameMs": [
+        350,
+        110,
+        110,
+        110,
+        220,
+        65,
+        75,
+        100,
+        130,
+        160
+      ],
+      "anchor": [
+        23,
+        39
+      ]
+    },
+    "push": {
+      "file": "push.png",
+      "width": 48,
+      "height": 40,
+      "frameMs": [
+        400,
+        130,
+        150,
+        270,
+        120,
+        110,
+        110,
+        90,
+        90,
+        80,
+        240,
+        500
+      ],
+      "anchor": [
+        23,
+        39
+      ]
+    },
+    "table": {
+      "file": "table.png",
+      "width": 56,
+      "height": 40,
+      "frameMs": [
+        1000
+      ]
+    },
+    "cup": {
+      "file": "cup.png",
+      "width": 16,
+      "height": 16,
+      "frameMs": [
+        1000
+      ]
+    },
+    "splash": {
+      "file": "splash.png",
+      "width": 32,
+      "height": 24,
+      "frameMs": [
+        80,
+        90,
+        100,
+        130,
+        160
+      ]
+    },
+    "puff": {
+      "file": "puff.png",
+      "width": 48,
+      "height": 40,
+      "frameMs": [
+        140,
+        140
+      ]
+    },
+    "belly": {
+      "file": "belly.png",
+      "width": 48,
+      "height": 40,
+      "frameMs": [
+        130,
+        150,
+        240,
+        240,
+        240
+      ]
+    },
+    "climb": {
+      "file": "climb.png",
+      "width": 48,
+      "height": 40,
+      "frameMs": [
+        100,
+        90,
+        100,
+        120,
+        100,
+        100,
+        100,
+        100
+      ]
+    },
+    "sprawl": {
+      "file": "sprawl.png",
+      "width": 48,
+      "height": 40,
+      "frameMs": [
+        380,
+        260,
+        180,
+        210,
+        390,
+        240,
+        180,
+        240
+      ]
+    }
+  },
+  "pushScene": {
+    "width": 96,
+    "height": 80,
+    "table": [
+      0,
+      39
+    ],
+    "cat": [
+      5,
+      0
+    ],
+    "cupCenterRotationDeg": [
+      [
+        49,
+        32,
+        0
+      ],
+      [
+        49,
+        32,
+        0
+      ],
+      [
+        49,
+        32,
+        0
+      ],
+      [
+        49,
+        32,
+        0
+      ],
+      [
+        51,
+        32,
+        0
+      ],
+      [
+        53,
+        32,
+        0
+      ],
+      [
+        55,
+        32,
+        8
+      ],
+      [
+        58,
+        32,
+        32
+      ],
+      [
+        65,
+        39,
+        70
+      ],
+      [
+        72,
+        54,
+        122
+      ],
+      [
+        78,
+        72,
+        178
+      ],
+      [
+        78,
+        72,
+        178
+      ]
+    ],
+    "splash": {
+      "startFrame": 10,
+      "position": [
+        61,
+        56
+      ]
+    }
+  },
+  "sweep": {
+    "oneWayMs": 3800,
+    "positionUnit": "fraction",
+    "segments": [
+      {
+        "from": 0,
+        "clip": "walk"
+      },
+      {
+        "from": 0.26,
+        "clip": "crouch"
+      },
+      {
+        "from": 0.36,
+        "clip": "pounce"
+      },
+      {
+        "from": 0.56,
+        "clip": "land"
+      },
+      {
+        "from": 0.68,
+        "clip": "walk"
+      }
+    ],
+    "jump": {
+      "start": 0.36,
+      "end": 0.68,
+      "height": 7,
+      "curve": "sine"
+    },
+    "mirrorOnReturn": true
+  },
+  "success": {
+    "returnMs": 750,
+    "clip": "walk",
+    "rest": "sleep",
+    "bedOffsetFromAnchor": [
+      -24,
+      -10
+    ],
+    "zzzOffsetFromAnchor": [
+      5,
+      -34
+    ]
+  }
+}

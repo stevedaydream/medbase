@@ -27,7 +27,7 @@ const out = computed(() => formula.value?.compute(Object.fromEntries(Object.entr
 <template>
   <div class="pad-tabbar">
     <PageHeader :title="formula?.name ?? '計算工具'" back />
-    <p v-if="!formula" class="py-12 text-center text-sm text-muted">找不到這個工具</p>
+    <p v-if="!formula" class="cat-empty py-12 text-center text-sm text-muted">找不到這個工具</p>
     <div v-else class="p-4 space-y-3">
       <p class="text-xs text-muted font-mono">{{ formula.formula }}</p>
       <div v-if="isPump" class="space-y-1.5">

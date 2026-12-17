@@ -80,7 +80,7 @@ usePullRefresh(() => pullRefresh(['physicians', 'contacts']))
         <button v-if="groupFilter" @click="groupFilter = ''" class="h-8 px-3 rounded-full bg-accent/10 text-accent text-sm">{{ groupFilter }} ×</button>
         <button v-if="titleFilter" @click="titleFilter = ''" class="h-8 px-3 rounded-full bg-accent/10 text-accent text-sm">{{ titleFilter }} ×</button>
       </div>
-      <p v-if="!filtered.length" class="py-12 text-center text-sm text-muted">{{ q || filterCount ? '找不到符合條件的資料' : '尚無資料' }}</p>
+      <p v-if="!filtered.length" class="cat-empty py-12 text-center text-sm text-muted">{{ q || filterCount ? '找不到符合條件的資料' : '尚無資料' }}</p>
 
       <article v-for="e in filtered" :key="e.key" class="rounded-2xl bg-surface border border-hairline p-3.5">
         <div class="flex items-start gap-2">

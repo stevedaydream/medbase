@@ -56,7 +56,7 @@ usePullRefresh(() => pullRefresh(['handbook', 'emergency']))
 
     <div class="p-4 space-y-3">
       <input v-model="q" :placeholder="tab === 'symptom' ? '搜尋症狀：喘、發燒、低血壓…' : '搜尋'" class="w-full h-11 px-4 rounded-xl bg-surface border border-hairline" />
-      <p v-if="!entries.length && !cards.length" class="py-12 text-center text-sm text-muted">{{ data.refreshing ? '下載中…' : '還沒有資料，下拉更新' }}</p>
+      <p v-if="!entries.length && !cards.length" class="cat-empty py-12 text-center text-sm text-muted">{{ data.refreshing ? '下載中…' : '還沒有資料，下拉更新' }}</p>
 
       <!-- 依症狀 -->
       <div v-if="tab === 'symptom'" class="grid grid-cols-2 gap-2">

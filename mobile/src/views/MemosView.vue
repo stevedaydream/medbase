@@ -36,7 +36,7 @@ usePullRefresh(() => pullRefresh(['shiftMemos']))
     <PageHeader title="規則備忘錄" back />
     <div class="p-4 space-y-2">
       <button v-if="category" @click="category = ''" class="h-8 px-3 rounded-full bg-accent/10 text-accent text-sm">{{ category }} ×</button>
-      <p v-if="!filtered.length" class="py-12 text-center text-sm text-muted">{{ q || category ? '找不到符合的備忘' : '尚無備忘' }}</p>
+      <p v-if="!filtered.length" class="cat-empty py-12 text-center text-sm text-muted">{{ q || category ? '找不到符合的備忘' : '尚無備忘' }}</p>
       <RouterLink v-for="m in filtered" :key="m.uid" :to="`/memos/${m.uid}`" class="block rounded-2xl bg-surface border border-hairline p-4">
         <p class="text-xs font-bold text-accent">{{ m.category || '一般' }}</p>
         <p class="font-bold text-fg">{{ m.title }}</p>

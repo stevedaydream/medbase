@@ -70,7 +70,7 @@ usePullRefresh(() => pullRefresh(['prescriptions', 'surgery', 'examination', 'di
     </PageHeader>
 
     <div class="p-4 space-y-4">
-      <p v-if="!total" class="py-12 text-center text-sm text-muted">{{ q ? `找不到「${q}」` : '尚無資料' }}</p>
+      <p v-if="!total" class="cat-empty py-12 text-center text-sm text-muted">{{ q ? `找不到「${q}」` : '尚無資料' }}</p>
       <section v-for="[g, rows] in groups" :key="g">
         <p class="text-xs font-bold text-muted mb-1.5 px-1">{{ g }} · {{ rows.length }}</p>
         <div class="rounded-2xl bg-surface border border-hairline divide-y divide-hairline">
