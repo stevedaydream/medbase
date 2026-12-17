@@ -1,4 +1,5 @@
 import './theme.css'
+export { default as CupEvent } from './CupEvent.vue'
 export { default as TabCat } from './TabCat.vue'
 export { default as Scene } from './Scene.vue'
 export { default as Mouse } from './Mouse.vue'

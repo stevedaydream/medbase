@@ -7,13 +7,14 @@ const room = ref<HTMLDialogElement>()
 const night = ref(false)
 const previewFx = ref<Level>('full')
 const playing = ref(false)
-const ending = ref<'bed'|'cup'>('bed')
+const cupPlaying = ref(false)
 const loading = ref(false)
 let timer = 0
 onMounted(() => { if (!pack.value) void cacheStatus() })
 function stop() {
   clearTimeout(timer)
   playing.value = false
+  cupPlaying.value = false
 }
 async function preview() {
   loading.value = true
@@ -24,8 +25,7 @@ async function preview() {
   previewFx.value = fx.value
   room.value.showModal()
 }
-function play(end: 'bed'|'cup') {
-  ending.value = end
+function play() {
   clearTimeout(timer)
   playing.value = true
   timer = window.setTimeout(stop, 3250)
@@ -72,7 +72,7 @@ onUnmounted(stop)
           <button class="p-2" @click="night=!night">{{ night ? '切換淺色' : '切換深色' }}</button>
         </div>
         <component :is="pack.Scene" mode="preview" :motion="reduceMotion ? 'off' : previewFx"
-          :busy="playing" :finish="ending" success class="my-3 rounded-xl" />
+          :busy="playing" success class="my-3 rounded-xl" />
         <div class="p-3 rounded-xl bg-elevated border border-hairline">
           <div class="flex items-center justify-between font-bold">
             <span>我的班表</span><small class="flex gap-1 items-center text-muted">
@@ -89,8 +89,14 @@ onUnmounted(stop)
             @click="stop(); previewFx=v.id">{{ v.label }}</button>
         </div>
         <div class="grid grid-cols-2 gap-2 font-bold" v-if="previewFx==='full' && !reduceMotion">
-          <button class="bg-raised rounded-xl" :disabled="playing" @click="play('bed')">試播回窩</button>
-          <button class="bg-raised rounded-xl" :disabled="playing" @click="play('cup')">試播推水杯</button>
+          <button class="bg-raised rounded-xl" :disabled="playing || cupPlaying" @click="play">試播跳進樹洞</button>
+          <button class="bg-raised rounded-xl" :disabled="playing || cupPlaying" @click="cupPlaying=true">試播撥水杯</button>
+        </div>
+        <div v-if="cupPlaying && !reduceMotion" class="relative h-24 overflow-hidden mt-2 rounded-xl" aria-hidden="true">
+          <component :is="pack.CupEvent" :start-x="10" preview @done="cupPlaying=false" />
+          <div class="absolute inset-x-0 top-11 h-13 flex items-center justify-around bg-elevated">
+            <span v-for="label in ['首頁','套組','通訊錄','班表','更多']" :key="label">{{ label }}</span>
+          </div>
         </div>
         <p class="text-xs text-muted mt-3">預覽明暗只影響試衣間。套用後沿用外觀設定。</p>
         <div class="grid grid-cols-2 gap-2 font-bold mt-3">

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { onMounted, onUnmounted, ref, watch } from 'vue'
+import CupEvent from './CupEvent.vue'
 import { dailySlot, fx, decor } from '../registry'
 import cat from './assets/loading/cat.png'
 import groom from './assets/loading/groom.png'
@@ -11,7 +12,7 @@ import { sprites } from './assets/loading/loading.json'
 
 const images = { cat, groom, swat, belly, puff, sprawl }
 type Sheet = keyof typeof images
-type Action = 'sit' | 'walk' | 'groom' | 'jump' | 'sigh' | 'swat' | 'belly' | 'pet' | 'puff' | 'sleep' | 'sprawl' | 'rub'
+type Action = 'sit' | 'walk' | 'groom' | 'jump' | 'sigh' | 'swat' | 'belly' | 'pet' | 'puff' | 'sleep' | 'sprawl' | 'rub' | 'cup'
 const moods = [
   // 每四小時換一組偏好：撲向分頁的機率、短時間連點門檻、偏愛的閒置動作。
   { chase: .9, limit: 5, idle: 'walk' },
@@ -45,7 +46,7 @@ function pose(name: Sheet, index: number) {
   frame.value = index
 }
 function idle() {
-  const choices: Action[] = ['sit', 'walk', 'groom', 'sleep', 'sprawl', mood().idle, mood().idle]
+  const choices: Action[] = ['sit', 'walk', 'groom', 'sleep', 'sprawl', 'cup', mood().idle, mood().idle]
   play(choices[Math.floor(Math.random() * choices.length)])
 }
 function play(next: Action, tab?: HTMLElement) {
@@ -59,6 +60,7 @@ function play(next: Action, tab?: HTMLElement) {
     if (next !== 'sit') later(2200, () => play('sit'))
     return
   }
+  if (next === 'cup') return
   if (next === 'sit' || next === 'sigh' || next === 'sleep') {
     if (next === 'sigh') {
       if (x.value < 16) face.value = 1
@@ -138,10 +140,21 @@ function touch() {
 }
 function reset() {
   touches = []
-  if (document.hidden) stop()
+  if (document.hidden) {
+    stop()
+    action.value = 'sit'
+  }
   else play('sit')
 }
-function resize() { x.value = Math.min(x.value, width()) }
+function finishCup(left: number) {
+  face.value = left > x.value ? 1 : -1
+  x.value = left
+  play('sit')
+}
+function resize() {
+  x.value = Math.min(x.value, width())
+  if (action.value === 'cup') reset()
+}
 watch([fx, decor], reset)
 onMounted(() => {
   x.value = Math.round(width() / 2)
@@ -157,8 +170,9 @@ onUnmounted(() => {
 </script>
 
 <template>
+  <CupEvent v-if="action === 'cup'" :start-x="x" @done="finishCup" />
   <div ref="lane" class="lane" data-no-pull>
-    <button type="button" :aria-label="['belly','pet','sprawl','rub'].includes(action) ? '摸摸貓肚子' : '摸摸小貓'"
+    <button v-show="action !== 'cup'" type="button" :aria-label="['belly','pet','sprawl','rub'].includes(action) ? '摸摸貓肚子' : '摸摸小貓'"
       :data-action="action" class="kitty" :style="{ transform: 'translateX(' + x + 'px)' }" @click="touch">
       <span class="sprite" :style="{ backgroundImage: 'url(' + images[sheet] + ')', backgroundPositionX: -48 * frame + 'px',
         transform: 'translateY(' + -lift + 'px) scaleX(' + face + ')' }" />

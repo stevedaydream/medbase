@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 
 const read = name => readFileSync(new URL('../src/themes/cat/' + name, import.meta.url))
-const { sprites, sweep, pushScene } = JSON.parse(read('assets/loading/loading.json'))
+const { sprites, sweep } = JSON.parse(read('assets/loading/loading.json'))
 
 test('sprite dimensions, timing and animation indexes match the PNGs', () => {
   for (const {file, width, height, frameMs} of Object.values(sprites)) {
@@ -16,7 +16,9 @@ test('sprite dimensions, timing and animation indexes match the PNGs', () => {
   for (const {clip} of sweep.segments) {
     assert.ok(sprites.cat.clips[clip].every(i => i >= 0 && i < sprites.cat.frameMs.length))
   }
-  assert.equal(pushScene.cupCenterRotationDeg.length, sprites.push.frameMs.length)
+  assert.equal(sprites.push.width, sprites.cat.width)
+  assert.equal(sprites.push.height, sprites.cat.height)
+  assert.ok(read('assets/hollow.svg').length > 0)
 })
 
 function luminance(hex) {

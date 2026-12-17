@@ -35,9 +35,14 @@
 :root[data-skin="cat"] .glass { border:2px solid var(--edge); box-shadow:0 5px 0 var(--ledge),0 12px 24px #23173125 }
 :root[data-skin="cat"] .glass .field { background:var(--color-elevated) }
 :root[data-skin="cat"] .valley.login { border-radius:10px; outline:2px solid var(--edge) }
-:root[data-skin="cat"] .valley.header { border-bottom:2px solid var(--edge) }
-:root[data-skin="cat"] .cat-tabs { box-shadow:0 -2px var(--ledge); }
-:root[data-skin="cat"] .lane { background:var(--trail) center bottom/100% 50px no-repeat,linear-gradient(var(--color-surface),var(--color-sunken)); image-rendering:pixelated; }
+:root[data-skin="cat"][data-decor="full"] header:has(.valley) {
+  border-bottom:0; background:linear-gradient(var(--color-surface),var(--color-sunken)) !important;
+}
+:root[data-skin="cat"] .cat-tabs { box-shadow:none; border-top:0; }
+:root[data-skin="cat"] .with-companion .cat-tabs {
+  background:linear-gradient(var(--color-sunken),var(--color-elevated) var(--companion-h));
+}
+:root[data-skin="cat"] .lane { background:transparent; image-rendering:pixelated; }
 :root[data-skin="cat"] .kitty::before { content:"";position:absolute;bottom:0;left:6px;width:36px;height:5px;border-radius:50%;background:#361d3766 }
 :root[data-skin="cat"] .kitty { bottom:1px }
 :root[data-skin="cat"] .sprite { filter:drop-shadow(0 -1px 0 #fff3d588) drop-shadow(0 1px 0 #46233088) }
