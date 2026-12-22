@@ -42,18 +42,20 @@ export function linkCodeApi(): Promise<{ ok: true; code: string; lineUrl: string
 }
 
 async function post<T>(path: string, action: string, args: Record<string, unknown>): Promise<T & { ok: true }> {
-  if (!session.token) throw new ApiError('AUTH', '請先登入')
+  const { token, generation } = session
+  if (!token) throw new ApiError('AUTH', '請先登入')
   let res: Response
   try {
     res = await fetch(path, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.token}` },
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
       body: JSON.stringify({ action, ...args }),
     })
   } catch {
     throw new ApiError('OFFLINE', '目前離線')
   }
   const data = await res.json().catch(() => ({ ok: false, error: `HTTP ${res.status}` }))
+  if (session.generation !== generation) throw new ApiError('AUTH', '登入帳號已切換')
   if (res.status === 401) {
     await logout(data.error ?? '登入已失效，請重新登入')
     throw new ApiError('AUTH', data.error ?? '登入已失效')

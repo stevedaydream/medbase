@@ -10,12 +10,14 @@ import { DEFAULT_SHIFTS, type ShiftDef } from '@shared/sched/types'
 const shifts = computed(() => doc<ShiftDef[]>('shifts') ?? DEFAULT_SHIFTS)
 const draft = ref<ShiftColorPrefs>({})
 const open = ref(false)
+const loading = ref(true)
 const saving = ref(false)
 
 onMounted(async () => {
   await loadSchedCache()
   await loadMyColors()
   draft.value = JSON.parse(JSON.stringify(myColors.value))
+  loading.value = false
 })
 
 const colorOfCode = (s: ShiftDef) => readableShift(draft.value[s.code] ?? colorOf(s.color))
@@ -48,27 +50,30 @@ async function save() {
       <span class="text-sm text-muted">{{ open ? '收起 ▴' : '自訂 ▾' }}</span>
     </button>
     <template v-if="open">
-      <p class="text-sm text-fg-secondary">只改變你自己看到的顏色，換手機或重新登入也會保留。</p>
-      <div v-for="s in shifts" :key="s.code" class="space-y-1.5 pt-2 border-t border-hairline">
-        <div class="flex items-center gap-2">
-          <span class="min-w-12 px-2 py-1 rounded-lg text-sm font-bold text-center" :style="{ backgroundColor: colorOfCode(s).bg, color: colorOfCode(s).text }">{{ s.code }}</span>
-          <span class="flex-1 text-sm text-fg-secondary truncate">{{ s.name }}</span>
-          <span v-if="draft[s.code]" class="text-xs text-accent font-bold">自訂</span>
-          <button v-if="draft[s.code]" class="text-xs text-muted" @click="reset(s.code)">單位預設</button>
+      <p class="text-sm text-fg-secondary">配色隨目前登入的帳號儲存。用同一帳號登入其他手機也能使用。</p>
+      <p v-if="loading" class="text-sm text-muted">載入班表顏色中…</p>
+      <fieldset v-else :disabled="saving" class="space-y-3">
+        <div v-for="s in shifts" :key="s.code" class="space-y-1.5 pt-2 border-t border-hairline">
+          <div class="flex items-center gap-2">
+            <span class="min-w-12 px-2 py-1 rounded-lg text-sm font-bold text-center" :style="{ backgroundColor: colorOfCode(s).bg, color: colorOfCode(s).text }">{{ s.code }}</span>
+            <span class="flex-1 text-sm text-fg-secondary truncate">{{ s.name }}</span>
+            <span v-if="draft[s.code]" class="text-xs text-accent font-bold">自訂</span>
+            <button v-if="draft[s.code]" class="text-xs text-muted" @click="reset(s.code)">單位預設</button>
+          </div>
+          <div class="flex flex-wrap items-center gap-1.5">
+            <button v-for="c in COLOR_PALETTE" :key="c.key" class="w-7 h-7 rounded-full border-2"
+              :class="colorOfCode(s).bg === c.bg ? 'border-accent' : 'border-transparent'" :style="{ backgroundColor: c.bg }"
+              :aria-label="c.key" @click="pick(s.code, c.bg, c.text)" />
+            <label class="relative w-7 h-7 rounded-full border border-hairline flex items-center justify-center text-xs text-muted overflow-hidden" title="自由選色">
+              ＋
+              <input type="color" :value="colorOfCode(s).bg" class="absolute inset-0 opacity-0" @input="pick(s.code, ($event.target as HTMLInputElement).value)" />
+            </label>
+          </div>
         </div>
-        <div class="flex flex-wrap items-center gap-1.5">
-          <button v-for="c in COLOR_PALETTE" :key="c.key" class="w-7 h-7 rounded-full border-2"
-            :class="colorOfCode(s).bg === c.bg ? 'border-accent' : 'border-transparent'" :style="{ backgroundColor: c.bg }"
-            :aria-label="c.key" @click="pick(s.code, c.bg, c.text)" />
-          <label class="relative w-7 h-7 rounded-full border border-hairline flex items-center justify-center text-xs text-muted overflow-hidden" title="自由選色">
-            ＋
-            <input type="color" :value="colorOfCode(s).bg" class="absolute inset-0 opacity-0" @input="pick(s.code, ($event.target as HTMLInputElement).value)" />
-          </label>
-        </div>
-      </div>
-      <button class="w-full h-11 rounded-xl bg-accent text-white font-bold disabled:opacity-40" :disabled="saving || !dirty" @click="save">
-        {{ saving ? '儲存中…' : '儲存班表顏色' }}
-      </button>
+        <button class="w-full h-11 rounded-xl bg-accent text-white font-bold disabled:opacity-40" :disabled="saving || !dirty" @click="save">
+          {{ saving ? '儲存中…' : '儲存班表顏色' }}
+        </button>
+      </fieldset>
     </template>
   </section>
 </template>

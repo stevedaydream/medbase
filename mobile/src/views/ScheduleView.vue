@@ -243,7 +243,7 @@ async function closeNotices() {
 }
 
 usePullRefresh(async () => {
-  await Promise.all([loadSchedule(true), syncSchedDocs(), inbox.value?.load()])
+  await Promise.all([loadSchedule(true), syncSchedDocs(), inbox.value?.load(), loadMyColors()])
   return sched.offline ? '目前離線，顯示手機裡的資料' : sError.value || sched.error || '已更新：班表與預班'
 })
 

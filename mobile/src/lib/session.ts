@@ -23,6 +23,7 @@ function readJson<T>(key: string): T | null {
 export const session = reactive({
   user: readJson<MobileUser>(K.user),
   token: localStorage.getItem(K.token) ?? '',
+  generation: 0,
   locked: false,
   /** 被伺服器判定失效時的提示（顯示在登入頁） */
   notice: '',
@@ -38,6 +39,7 @@ export async function setLoggedIn(token: string, user: MobileUser, password: str
   localStorage.setItem(K.pin, JSON.stringify({ salt, hash: await sha256(`${salt}:${password}`) }))
   localStorage.setItem(K.token, token)
   localStorage.setItem(K.user, JSON.stringify(user))
+  session.generation++
   session.user = user
   session.token = token
   session.locked = false
@@ -72,13 +74,15 @@ export function unlockVerified() {
 }
 
 export async function logout(notice = '') {
+  const generation = ++session.generation
+  session.token = ''
   for (const key of Object.keys(localStorage)) {
     if (key.startsWith('mb_') && !KEEP_ON_LOGOUT.includes(key)) localStorage.removeItem(key)
   }
   sessionStorage.clear()
   await kvClear()
+  if (session.generation !== generation) return
   session.user = null
-  session.token = ''
   session.locked = false
   session.notice = notice
 }

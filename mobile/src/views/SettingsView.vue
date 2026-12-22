@@ -260,7 +260,7 @@ const THEMES: { key: ThemeMode; label: string }[] = [
       </section>
 
       <!-- 班表顏色（排班名單內的人） -->
-      <ShiftColorPicker v-if="canSchedule()" />
+      <ShiftColorPicker v-if="session.token && canSchedule()" :key="session.generation" />
 
       <!-- 外觀 -->
       <section class="p-4 rounded-2xl bg-surface border border-hairline">
