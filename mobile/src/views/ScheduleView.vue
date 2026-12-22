@@ -179,12 +179,12 @@ function widgetSnapshot(month: string, sheetRows: Row[] | null) {
 const widgetReady = computed(() => !!session.user && !!session.token && !sched.syncing && !!sched.me
   && sched.me.id === session.user.personId && sched.group === myGroup())
 
-/** 下載小工具要切換的其他月份；版本與手機暫存相同就不重新下載 */
+/** 同時下載小工具要切換的其他月份（逐一下載時，中途離開 App 會缺後面的月份）；版本與手機暫存相同就不重新下載 */
 async function loadWidgetMonths() {
   const versions = sched.sheetVersions
   if (!hasScheduleWidget() || !widgetReady.value || !versions) return
   const generation = session.generation
-  for (const month of otherWidgetMonths(currentWidgetMonth())) {
+  await Promise.all(otherWidgetMonths(currentWidgetMonth()).map(async month => {
     const version = versions[`Schedule_${month}`]
     let sheetRows: Row[] | null = null
     if (version) {
@@ -197,12 +197,12 @@ async function loadWidgetMonths() {
           if (generation !== session.generation) return
           sheetRows = parseSheet(r.data ?? [])
           await kvSet(key, { rows: sheetRows, version: r.version ?? '' })
-        } catch { continue }
+        } catch { return }
       }
     }
     if (generation !== session.generation || versions !== sched.sheetVersions) return
     setWidgetSheet(month, generation, sheetRows)
-  }
+  }))
 }
 watch(() => widgetReady.value ? sched.sheetVersions : null, () => void loadWidgetMonths(), { immediate: true })
 
