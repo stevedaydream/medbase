@@ -23,7 +23,7 @@ defineExpose({ focus: () => input.value?.focus() })
       ☰
       <span v-if="filterCount" class="absolute -top-1 -right-1 min-w-5 h-5 px-1 rounded-full bg-accent text-white text-2xs font-bold flex items-center justify-center">{{ filterCount }}</span>
     </button>
-    <div class="relative flex-1">
+    <div class="relative min-w-0 flex-1">
       <input ref="input" v-model="model" type="text" inputmode="search" enterkeyhint="search" autocomplete="off" :placeholder="placeholder ?? '搜尋…'"
         @keydown.enter="input?.blur()"
         class="w-full h-11 pl-10 pr-9 rounded-xl bg-elevated border border-hairline text-base text-fg placeholder-muted outline-none focus:border-accent/60" />

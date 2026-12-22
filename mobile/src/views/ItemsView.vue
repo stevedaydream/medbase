@@ -72,10 +72,10 @@ usePullRefresh(() => pullRefresh(['items', 'sets']))
 </script>
 
 <template>
-  <div class="accent-indigo pad-search">
+  <div class="accent-indigo pad-search min-w-0 wrap-anywhere">
     <PageHeader title="自費品項" back>
       <template #right>
-        <span class="text-xs text-muted tabular-nums">{{ showSets ? matching.length + ' 組' : filtered.length + '/' + items.length }}</span>
+        <span class="shrink-0 text-xs text-muted tabular-nums">{{ showSets ? matching.length + ' 組' : filtered.length + '/' + items.length }}</span>
       </template>
       <div v-if="can('sets')" role="tablist" aria-label="自費品項" class="flex px-4 gap-5">
         <button v-for="tab in [{ sets: false, title: '全部品項' }, { sets: true, title: '品項套組' }]" :key="tab.title"
@@ -99,7 +99,7 @@ usePullRefresh(() => pullRefresh(['items', 'sets']))
             <p class="font-semibold">{{ s.name || s.setName }}</p>
             <p class="text-sm text-muted">{{ s.doctorName }} {{ s.name !== s.setName ? ' · ' + s.setName : '' }}</p>
           </div>
-          <span class="text-sm text-muted">{{ s.codes.size }} 項 ›</span>
+          <span class="shrink-0 text-sm text-muted">{{ s.codes.size }} 項 ›</span>
         </RouterLink>
       </div>
     </div>
@@ -111,10 +111,10 @@ usePullRefresh(() => pullRefresh(['items', 'sets']))
           {{ sec.title }} <span class="text-xs font-normal text-muted">{{ sec.items.length }} 筆</span>
         </h2>
         <div v-for="m in sec.items" :key="m.hospital_code" class="px-4 py-2.5 border-b border-hairline bg-surface">
-          <div class="flex items-baseline gap-2">
-            <button @click="copy(m.hospital_code, '院內碼')" class="shrink-0 font-mono text-sm font-bold text-accent">{{ m.hospital_code }}</button>
-            <span class="flex-1 min-w-0 font-bold text-fg">{{ m.name_zh || m.name_en || '—' }}</span>
-            <span class="shrink-0 font-mono font-bold text-success tabular-nums">{{ m.price != null ? `$${m.price.toLocaleString()}` : '—' }}</span>
+          <div class="grid grid-cols-[fit-content(35%)_minmax(0,1fr)_fit-content(35%)] items-baseline gap-2">
+            <button @click="copy(m.hospital_code, '院內碼')" class="text-left font-mono text-sm font-bold text-accent">{{ m.hospital_code }}</button>
+            <span class="min-w-0 font-bold text-fg">{{ m.name_zh || m.name_en || '—' }}</span>
+            <span class="text-right font-mono font-bold text-success tabular-nums">{{ m.price != null ? `$${m.price.toLocaleString()}` : '—' }}</span>
           </div>
           <div class="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-fg-secondary">
             <span v-if="m.name_zh && m.name_en">{{ m.name_en }}</span>
