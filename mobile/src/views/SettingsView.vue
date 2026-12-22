@@ -13,7 +13,7 @@ import ThemePicker from '../themes/ThemePicker.vue'
 import { geminiKey, saveGeminiKey, geminiModel, geminiModels, saveGeminiModel, loadGeminiModels } from '../lib/gemini'
 import { modelOptions } from '@shared/geminiModels'
 import { linkCodeApi } from '../lib/api'
-import { bioEnabled, bioAvailable, enableBio, disableBio, refreshBio } from '../lib/biometric'
+import { bioEnabled, bioAvailable, enableBio, disableBio, refreshBio, hasNativeBio } from '../lib/biometric'
 
 const version = __APP_VERSION__
 
@@ -175,7 +175,9 @@ const THEMES: { key: ThemeMode; label: string }[] = [
             {{ bioBusy ? '設定中…' : bioEnabled ? '關閉' : '開啟' }}
           </button>
         </div>
-        <p v-if="!bioSupported && !bioEnabled" class="text-xs text-warning">這支手機或瀏覽器不支援（需要已設定 Face ID／指紋，iPhone 請從主畫面的 MedBase 開啟）</p>
+        <p v-if="!bioSupported && !bioEnabled" class="text-xs text-warning">{{ isAndroidApp && !hasNativeBio
+          ? '目前的 Android App 版本不支援，請更新到 1.0.4 以上'
+          : '這支手機或瀏覽器不支援（需要已設定 Face ID／指紋，iPhone 請從主畫面的 MedBase 開啟）' }}</p>
       </section>
 
       <!-- LINE 通知（醫院群組助手 bot） -->

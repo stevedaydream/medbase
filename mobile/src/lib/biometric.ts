@@ -3,9 +3,39 @@ import { ref } from 'vue'
 /**
  * 閒置上鎖的生物辨識解鎖（Face ID／Touch ID／指紋）。
  * 用 WebAuthn 平台驗證器在本機驗證使用者；不送伺服器，和密碼解鎖一樣只是本機的鎖。
+ * Android App 的 WebView 沒有 WebAuthn，改由 App 跳出系統驗證（Biometric.java），憑證 id 固定為 native。
  * 只存憑證 id（不是秘密），登出時隨 mb_ 前綴一起清掉。
  */
 const KEY = 'mb_bio'
+const NATIVE_ID = 'native'
+
+interface NativeBridge {
+  postMessage(message: string): void
+  addEventListener(type: 'message', listener: (event: MessageEvent<string>) => void): void
+  removeEventListener(type: 'message', listener: (event: MessageEvent<string>) => void): void
+}
+const native = (window as Window & { medbaseBiometric?: NativeBridge }).medbaseBiometric
+export const hasNativeBio = !!native
+
+function askNative(request: 'available' | 'verify'): Promise<string> {
+  return new Promise(resolve => {
+    const prefix = `${request}:`
+    const listener = (event: MessageEvent<string>) => {
+      if (!event.data.startsWith(prefix)) return
+      native!.removeEventListener('message', listener)
+      resolve(event.data.slice(prefix.length))
+    }
+    native!.addEventListener('message', listener)
+    native!.postMessage(request)
+  })
+}
+
+/** 取消時丟出和 WebAuthn 相同的 NotAllowedError，畫面端共用同一套處理 */
+async function verifyNative(): Promise<boolean> {
+  const result = await askNative('verify')
+  if (result === 'cancel') throw new DOMException('已取消', 'NotAllowedError')
+  return result === 'ok'
+}
 
 interface Saved { id: string; his: string }
 
@@ -31,6 +61,7 @@ export function refreshBio(his: string | undefined) {
 
 /** 這支手機有沒有可用的平台驗證器（Face ID／指紋） */
 export async function bioAvailable(): Promise<boolean> {
+  if (native) return await askNative('available') === 'true'
   try {
     return !!window.PublicKeyCredential && await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable()
   } catch { return false }
@@ -38,6 +69,12 @@ export async function bioAvailable(): Promise<boolean> {
 
 /** 開啟：建立一把綁在這支手機的憑證（會跳出 Face ID／指紋） */
 export async function enableBio(his: string, name: string): Promise<void> {
+  if (native) {
+    if (!await verifyNative()) throw new Error('生物辨識未通過')
+    localStorage.setItem(KEY, JSON.stringify({ id: NATIVE_ID, his } satisfies Saved))
+    bioEnabled.value = true
+    return
+  }
   const cred = await navigator.credentials.create({
     publicKey: {
       challenge: crypto.getRandomValues(new Uint8Array(32)),
@@ -63,6 +100,7 @@ export function disableBio() {
 export async function verifyBio(his: string): Promise<boolean> {
   const s = read()
   if (!s || s.his !== his) return false
+  if (native) return s.id === NATIVE_ID && verifyNative()
   const a = await navigator.credentials.get({
     publicKey: {
       challenge: crypto.getRandomValues(new Uint8Array(32)),

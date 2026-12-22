@@ -78,6 +78,7 @@ async function doUnlock() {
 // 系統不允許自動跳出（iOS 有時要求先點一下）或使用者取消時，留下按鈕和密碼
 watch(() => session.user?.his, his => refreshBio(his), { immediate: true })
 const bioBusy = ref(false)
+let bioEndedAt = 0
 async function doBioUnlock(auto = false) {
   if (!session.user || bioBusy.value) return
   unlockError.value = ''
@@ -89,10 +90,13 @@ async function doBioUnlock(auto = false) {
     // 使用者取消、逾時或系統要求先點擊都是 NotAllowedError：不當錯誤，留在鎖定畫面
     if ((e as DOMException)?.name !== 'NotAllowedError' && !auto) unlockError.value = '無法使用生物辨識，請改用密碼'
   } finally {
+    bioEndedAt = Date.now()
     bioBusy.value = false
   }
 }
 function autoBio() {
+  // 系統的螢幕鎖畫面關閉也會觸發「回到 App」：剛取消就不要馬上再跳一次
+  if (Date.now() - bioEndedAt < 1500) return
   if (session.user && session.locked && bioEnabled.value && document.visibilityState === 'visible') void doBioUnlock(true)
 }
 // 剛上鎖（含開 App 時判定已閒置）→ 自動跳一次

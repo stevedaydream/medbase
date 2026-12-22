@@ -1,5 +1,5 @@
 /** 目前提供下載的 Android 版本；發布時和 public/downloads/android.json、build.gradle 一起改（測試會擋不一致） */
-export const ANDROID_VERSION = '1.0.3'
+export const ANDROID_VERSION = '1.0.4'
 
 export const apkPath = (version: string) => `/downloads/MedBase-Android-${version}.apk`
 

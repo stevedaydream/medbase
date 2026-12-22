@@ -9,6 +9,7 @@
     <string name="widget_today_description">今天，%1$d 日，%2$s</string>
     <string name="widget_day_description">%1$d 日，%2$s</string>
     <string name="widget_appearance">小工具外觀</string>
+    <string name="biometric_title">解鎖 MedBase</string>
     <string name="widget_reminder">今日節日與習俗</string>
     <string name="widget_good">今日宜　%1$s</string>
     <string name="widget_bad">今日忌　%1$s</string>

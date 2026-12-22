@@ -56,6 +56,10 @@ public final class ScheduleActivity extends Activity {
                 (view, message, sourceOrigin, isMainFrame, reply) -> {
                     if (isMainFrame && trusted(sourceOrigin)) ScheduleWidget.save(this, message.getData());
                 });
+            WebViewCompat.addWebMessageListener(browser, "medbaseBiometric", Collections.singleton(ORIGIN),
+                (view, message, sourceOrigin, isMainFrame, reply) -> {
+                    if (isMainFrame && trusted(sourceOrigin)) Biometric.handle(this, message.getData(), reply::postMessage);
+                });
         }
         if (state == null || browser.restoreState(state) == null) showSchedule(getIntent());
     }
