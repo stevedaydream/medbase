@@ -1,4 +1,15 @@
 <resources>
     <string name="widget_name">MedBase 我的班表</string>
     <string name="widget_placeholder">點一下開啟 MedBase 同步當月班表</string>
+    <string name="widget_month_title">%1$d 年 %2$d 月・我的班表</string>
+    <string name="widget_total_hours">總時數 %1$s 小時</string>
+    <string name="widget_today_description">今天，%1$d 日，%2$s</string>
+    <string name="widget_day_description">%1$d 日，%2$s</string>
+    <string name="widget_appearance">小工具外觀</string>
+    <string name="widget_reminder">今日節日與習俗</string>
+    <string-array name="widget_appearance_options">
+        <item>跟隨系統</item>
+        <item>淺色</item>
+        <item>深色</item>
+    </string-array>
 </resources>

@@ -6,7 +6,8 @@ import { hasScheduleWidget } from '../lib/scheduleWidget'
 /** 安裝引導（公開頁）：桌機側欄 QR code 掃描後進入，依 Android / iOS 給不同步驟 */
 const samsung = /SamsungBrowser/.test(navigator.userAgent)
 const pageUrl = `${location.origin}/install`
-const androidApk = '/downloads/MedBase-Android-1.0.0.apk'
+const androidVersion = '1.0.1'
+const androidApk = `/downloads/MedBase-Android-${androidVersion}.apk`
 const showAndroidApk = platform !== 'ios' && !hasScheduleWidget()
 const copied = ref(false)
 
@@ -34,7 +35,7 @@ async function install() {
         <p class="text-sm text-fg-secondary">在主畫面查看自己的當月班表和各班別次數。</p>
         <a :href="androidApk" download
           class="flex min-h-12 items-center justify-center rounded-xl bg-accent px-3 text-center font-bold text-white">
-          下載 Android APK
+          下載 Android APK {{ androidVersion }}
         </a>
         <ol class="list-decimal space-y-1.5 pl-5 text-sm text-fg-secondary">
           <li>安裝後開啟 MedBase，登入並載入當月班表。</li>

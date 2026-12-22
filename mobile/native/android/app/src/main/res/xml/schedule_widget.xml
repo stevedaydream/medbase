@@ -1,5 +1,7 @@
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
     android:initialLayout="@layout/schedule_widget" android:minWidth="250dp" android:minHeight="288dp"
     android:resizeMode="horizontal|vertical" android:targetCellWidth="4" android:targetCellHeight="5"
+    android:configure="app.medbase.mobile.WidgetAppearanceActivity"
+    android:widgetFeatures="reconfigurable|configuration_optional"
     android:updatePeriodMillis="1800000" android:description="@string/widget_name"
     android:widgetCategory="home_screen" />

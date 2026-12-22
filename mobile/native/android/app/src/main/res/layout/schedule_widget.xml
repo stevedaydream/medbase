@@ -1,12 +1,44 @@
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:id="@+id/widget" android:layout_width="match_parent" android:layout_height="match_parent"
-    android:background="#182234" android:orientation="vertical" android:padding="10dp">
-    <TextView android:id="@+id/title" android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:text="@string/widget_name" android:textColor="#ffffff" android:textSize="14sp" android:textStyle="bold" />
-    <TextView android:id="@+id/message" android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:paddingTop="8dp" android:text="@string/widget_placeholder" android:textColor="#cbd5e1" android:textSize="12sp" />
-    <LinearLayout android:id="@+id/calendar" android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:layout_marginTop="4dp" android:orientation="vertical" />
-    <TextView android:id="@+id/counts" android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:layout_marginTop="4dp" android:textColor="#e2e8f0" android:textSize="11sp" />
-</LinearLayout>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget" android:layout_width="match_parent" android:layout_height="match_parent">
+    <ImageView android:id="@+id/surface" android:layout_width="match_parent" android:layout_height="match_parent"
+        android:scaleType="fitXY" android:src="@drawable/widget_surface" android:importantForAccessibility="no" />
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="vertical" android:paddingHorizontal="12dp" android:paddingBottom="10dp" android:paddingTop="4dp">
+        <LinearLayout android:id="@+id/header" android:layout_width="match_parent" android:layout_height="44dp" android:gravity="center_vertical">
+            <TextView android:id="@+id/title" android:layout_width="0dp" android:layout_height="wrap_content"
+                android:layout_weight="1" android:ellipsize="end" android:singleLine="true" android:text="@string/widget_name"
+                android:textColor="#162033" android:textSize="15sp" android:textStyle="bold" />
+            <ImageButton android:id="@+id/appearance" android:layout_width="42dp" android:layout_height="match_parent"
+                android:background="@android:color/transparent" android:contentDescription="@string/widget_appearance"
+                android:scaleType="center" android:src="@drawable/widget_settings" />
+        </LinearLayout>
+        <TextView android:id="@+id/message" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:paddingVertical="8dp" android:text="@string/widget_placeholder" android:textColor="#475569" android:textSize="12sp" />
+        <LinearLayout android:id="@+id/calendar" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="vertical" />
+        <FrameLayout android:id="@+id/summary" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="6dp" android:visibility="gone">
+            <ImageView android:id="@+id/summary_surface" android:layout_width="match_parent" android:layout_height="match_parent"
+                android:scaleType="fitXY" android:src="@drawable/widget_tile" android:importantForAccessibility="no" />
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:orientation="vertical" android:paddingHorizontal="10dp" android:paddingVertical="6dp">
+                <TextView android:id="@+id/counts" android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:textColor="#162033" android:textSize="12sp" android:textStyle="bold" />
+                <TextView android:id="@+id/hours" android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp" android:textColor="#475569" android:textSize="11sp" android:visibility="gone" />
+            </LinearLayout>
+        </FrameLayout>
+        <FrameLayout android:id="@+id/reminder_card" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="6dp" android:visibility="gone">
+            <ImageView android:id="@+id/reminder_surface" android:layout_width="match_parent" android:layout_height="match_parent"
+                android:scaleType="fitXY" android:src="@drawable/widget_tile" android:importantForAccessibility="no" />
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:orientation="vertical" android:paddingHorizontal="10dp" android:paddingVertical="6dp">
+                <TextView android:id="@+id/reminder_heading" android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:text="@string/widget_reminder" android:textSize="10sp" android:textStyle="bold" />
+                <TextView android:id="@+id/reminder" android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:textSize="12sp" />
+            </LinearLayout>
+        </FrameLayout>
+    </LinearLayout>
+</FrameLayout>

@@ -13,6 +13,7 @@
     "html2canvas": "^1.4.1",
     "jspdf": "^4.2.1",
     "katex": "^0.18.10",
+    "lunar-typescript": "1.8.8",
     "markdown-it": "^15.0.2",
     "markdown-it-footnote": "^4.0.0",
     "pizzip": "^3.3.0",

@@ -78,6 +78,10 @@ function parseSheet(values: (string | number)[][]): Row[] {
  */
 interface CachedSheet { rows: Row[]; version: string }
 const widgetSheet = shallowRef<{ generation: number; month: string; rows: Row[] }>()
+const widgetCalendar = shallowRef<typeof import('../lib/widgetCalendar')>()
+if (hasScheduleWidget()) {
+  void import('../lib/widgetCalendar').then(calendar => { widgetCalendar.value = calendar }).catch(() => {})
+}
 async function loadSchedule(force = false) {
   sError.value = ''
   const ym = sYM.value
@@ -153,16 +157,23 @@ watchEffect(() => {
     return
   }
   const year = Number(sheet.month.slice(0, 4)), month = Number(sheet.month.slice(4))
+  let hours = 0
   const days = Array.from({ length: daysIn(sheet.month) }, (_, i) => {
     const code = effective(year, month, i + 1, matches[0].days[i])
     const color = shiftColor(code, shifts.value)
+    const calendar = widgetCalendar.value?.widgetCalendarDay(year, month, i + 1)
+    const mark = markOf(year, month, i + 1) ?? (calendar?.observance ? { label: calendar.observance, red: false } : null)
+    hours += shifts.value.find(s => s.code === code)?.hours ?? 0
     return {
       code,
       bg: isHexColor(color?.bg) ? color.bg : '#e5e7eb',
       text: isHexColor(color?.text) ? color.text : '#374151',
+      ...(calendar?.lunar ? { lunar: calendar.lunar } : {}),
+      ...(calendar?.reminder ? { reminder: calendar.reminder } : {}),
+      ...(mark ? { mark } : {}),
     }
   })
-  sendScheduleWidget(scheduleWidgetSnapshot(sheet.month, days))
+  sendScheduleWidget(scheduleWidgetSnapshot(sheet.month, days, hours))
 })
 const myStats = computed(() => {
   if (!myRow.value) return null

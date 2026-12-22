@@ -52,7 +52,7 @@ public final class ScheduleActivity extends Activity {
                     if (isMainFrame && trusted(sourceOrigin)) ScheduleWidget.save(this, message.getData());
                 });
         }
-        showSchedule(getIntent());
+        if (state == null || browser.restoreState(state) == null) showSchedule(getIntent());
     }
 
     @Override
@@ -60,6 +60,18 @@ public final class ScheduleActivity extends Activity {
         super.onNewIntent(intent);
         setIntent(intent);
         showSchedule(intent);
+    }
+
+    @Override
+    protected void onStart() {
+        super.onStart();
+        ScheduleWidget.refreshAll(this);
+    }
+
+    @Override
+    protected void onSaveInstanceState(Bundle state) {
+        super.onSaveInstanceState(state);
+        browser.saveState(state);
     }
 
     private void showSchedule(Intent intent) {

@@ -76,7 +76,8 @@ export function installKeyboardWatch() {
 
 // ── 主題：跟隨系統／淺色／深色 ──────────────────────────────────
 export type ThemeMode = 'system' | 'light' | 'dark'
-export const themeMode = ref<ThemeMode>((localStorage.getItem('mb_theme') as ThemeMode) || 'light')
+const storedTheme = localStorage.getItem('mb_theme')
+export const themeMode = ref<ThemeMode>(storedTheme === 'light' || storedTheme === 'dark' ? storedTheme : 'system')
 export function applyTheme(mode: ThemeMode = themeMode.value) {
   themeMode.value = mode
   localStorage.setItem('mb_theme', mode)
