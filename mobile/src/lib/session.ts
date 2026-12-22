@@ -1,5 +1,6 @@
 import { reactive } from 'vue'
 import { kvClear } from './kv'
+import { sendScheduleWidget } from './scheduleWidget'
 import type { MobileAccess } from '@shared/mobileAccess'
 
 /**
@@ -28,6 +29,7 @@ export const session = reactive({
   /** 被伺服器判定失效時的提示（顯示在登入頁） */
   notice: '',
 })
+if (!session.user || !session.token) sendScheduleWidget(null)
 
 async function sha256(text: string): Promise<string> {
   const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))
@@ -39,6 +41,7 @@ export async function setLoggedIn(token: string, user: MobileUser, password: str
   localStorage.setItem(K.pin, JSON.stringify({ salt, hash: await sha256(`${salt}:${password}`) }))
   localStorage.setItem(K.token, token)
   localStorage.setItem(K.user, JSON.stringify(user))
+  if (session.user?.his !== user.his) sendScheduleWidget(null)
   session.generation++
   session.user = user
   session.token = token
@@ -74,6 +77,7 @@ export function unlockVerified() {
 }
 
 export async function logout(notice = '') {
+  sendScheduleWidget(null)
   const generation = ++session.generation
   session.token = ''
   for (const key of Object.keys(localStorage)) {

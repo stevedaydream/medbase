@@ -1,10 +1,13 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 import { platform, inAppBrowser, iosNonSafari, installed, canPrompt, promptInstall } from '../lib/install'
+import { hasScheduleWidget } from '../lib/scheduleWidget'
 
 /** 安裝引導（公開頁）：桌機側欄 QR code 掃描後進入，依 Android / iOS 給不同步驟 */
 const samsung = /SamsungBrowser/.test(navigator.userAgent)
 const pageUrl = `${location.origin}/install`
+const androidApk = '/downloads/MedBase-Android-1.0.0.apk'
+const showAndroidApk = platform !== 'ios' && !hasScheduleWidget()
 const copied = ref(false)
 
 async function copyUrl() {
@@ -26,9 +29,22 @@ async function install() {
         <p class="mt-1 text-sm text-fg-secondary">加入主畫面後像 App 一樣使用，可離線查看</p>
       </div>
 
+      <section v-if="showAndroidApk" class="space-y-3 rounded-xl border border-hairline p-4">
+        <h2 class="font-bold text-fg">Android 原生版</h2>
+        <p class="text-sm text-fg-secondary">在主畫面查看自己的當月班表和各班別次數。</p>
+        <a :href="androidApk" download
+          class="flex min-h-12 items-center justify-center rounded-xl bg-accent px-3 text-center font-bold text-white">
+          下載 Android APK
+        </a>
+        <ol class="list-decimal space-y-1.5 pl-5 text-sm text-fg-secondary">
+          <li>安裝後開啟 MedBase，登入並載入當月班表。</li>
+          <li>長按 Android 主畫面，從小工具加入「MedBase 我的班表」。</li>
+        </ol>
+      </section>
+
       <!-- 已從主畫面開啟 -->
       <template v-if="installed">
-        <p class="px-3 py-2 rounded-xl bg-success/10 text-success text-sm font-bold text-center">✓ 已安裝完成</p>
+        <p class="px-3 py-2 rounded-xl bg-success/10 text-success text-sm font-bold text-center">✓ 網頁版已安裝</p>
         <RouterLink to="/login" class="block w-full h-12 leading-[3rem] rounded-xl bg-accent text-white text-center font-bold">前往登入</RouterLink>
       </template>
 
@@ -61,7 +77,7 @@ async function install() {
 
       <!-- Android -->
       <template v-else-if="platform === 'android'">
-        <button v-if="canPrompt" @click="install" class="w-full h-12 rounded-xl bg-accent text-white text-base font-bold">安裝 MedBase</button>
+        <button v-if="canPrompt" @click="install" class="w-full h-12 rounded-xl border border-hairline text-fg text-base font-bold">安裝網頁版</button>
         <ol v-else-if="samsung" class="space-y-3 text-sm text-fg">
           <li class="flex gap-3"><span class="step">1</span><span>點下方選單 <span class="key">≡</span></span></li>
           <li class="flex gap-3"><span class="step">2</span><span>選<b>「新增頁面至」→「主畫面」</b></span></li>

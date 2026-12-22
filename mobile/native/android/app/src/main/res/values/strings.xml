@@ -1,0 +1,4 @@
+<resources>
+    <string name="widget_name">MedBase 我的班表</string>
+    <string name="widget_placeholder">點一下開啟 MedBase 同步當月班表</string>
+</resources>

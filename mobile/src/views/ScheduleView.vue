@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { ref, computed, watch, onMounted, nextTick } from 'vue'
+import { ref, computed, shallowRef, watch, watchEffect, onMounted, nextTick } from 'vue'
+import { useRoute } from 'vue-router'
 import PageHeader from '../components/PageHeader.vue'
 import { gas, ApiError } from '../lib/api'
 import { kvGet, kvSet } from '../lib/kv'
@@ -13,6 +14,8 @@ import SwapCreate from '../components/SwapCreate.vue'
 import SwapInbox from '../components/SwapInbox.vue'
 import CnyRota from '../components/CnyRota.vue'
 import { shiftColor, loadMyColors } from '../lib/shiftColors'
+import { hasScheduleWidget, scheduleWidgetSnapshot, sendScheduleWidget } from '../lib/scheduleWidget'
+import { isHexColor } from '@shared/sched/palette'
 import { dayTypeOf, daysIn, dateStr } from '@shared/sched/calendar'
 import { dayMark } from '@shared/sched/holidayLabel'
 import { HOSPITAL_LEAVE_URL } from '@shared/sched/holidayImport'
@@ -23,7 +26,8 @@ import {
 
 /** 班表（ADR-015）：我的班、全部班表（已發布）、預班（開放中的月份，登記自己的）、過年輪值（全外科，唯讀） */
 type Tab = 'mine' | 'all' | 'pre' | 'cny' | 'staff'
-const tab = ref<Tab>('mine')
+const route = useRoute()
+const tab = ref<Tab>(route.query.tab === 'all' ? 'all' : 'mine')
 const DOW = ['日', '一', '二', '三', '四', '五', '六']
 const today = new Date()
 const ym = (y: number, m: number) => `${y}${String(m).padStart(2, '0')}`
@@ -73,13 +77,15 @@ function parseSheet(values: (string | number)[][]): Row[] {
  * 雲端還沒有這個月的分頁時不下載；force（下拉更新）一律重新下載。
  */
 interface CachedSheet { rows: Row[]; version: string }
+const widgetSheet = shallowRef<{ generation: number; month: string; rows: Row[] }>()
 async function loadSchedule(force = false) {
   sError.value = ''
   const ym = sYM.value
+  const generation = session.generation
   const key = `schedule:${ym}`
   const raw = await kvGet<CachedSheet | Row[]>(key)
   const cached: CachedSheet | null = Array.isArray(raw) ? { rows: raw, version: '' } : raw ?? null
-  if (ym !== sYM.value) return
+  if (ym !== sYM.value || generation !== session.generation) return
   rows.value = cached?.rows ?? []
   const versions = sched.sheetVersions
   const remoteVer = versions?.[`Schedule_${ym}`] ?? ''
@@ -90,17 +96,26 @@ async function loadSchedule(force = false) {
   sLoading.value = !cached
   try {
     const r = await gas<{ data: (string | number)[][]; version?: string }>('getSchedule', { sheetName: `Schedule_${ym}` })
-    if (ym !== sYM.value) return
+    if (ym !== sYM.value || generation !== session.generation) return
     rows.value = parseSheet(r.data ?? [])
+    if (hasScheduleWidget() && ym === currentWidgetMonth()) {
+      widgetSheet.value = { generation, month: ym, rows: rows.value }
+    }
     await kvSet(key, { rows: JSON.parse(JSON.stringify(rows.value)), version: r.version ?? '' })
   } catch (e) {
-    if (!(e instanceof ApiError && e.code === 'OFFLINE') && !cached) sError.value = (e as Error).message.includes('不存在') ? '' : (e as Error).message
+    if (ym !== sYM.value || generation !== session.generation) return
+    const absent = (e as Error).message.includes('不存在')
+    if (absent && hasScheduleWidget() && ym === currentWidgetMonth()) {
+      widgetSheet.value = undefined
+      sendScheduleWidget(null)
+    }
+    if (!(e instanceof ApiError && e.code === 'OFFLINE') && !cached) sError.value = absent ? '' : (e as Error).message
     if (!cached) rows.value = []
   } finally {
-    sLoading.value = false
+    if (ym === sYM.value && generation === session.generation) sLoading.value = false
   }
 }
-watch(sYM, () => loadSchedule(), { immediate: true })
+watch(sYM, month => loadSchedule(hasScheduleWidget() && month === currentWidgetMonth()), { immediate: true })
 // 同步後雲端版本變了（別人發布或修改）才重新下載
 watch(() => sched.sheetVersions?.[`Schedule_${sYM.value}`], (v, old) => { if (v && v !== old) void loadSchedule() })
 
@@ -121,6 +136,34 @@ function dowClass(y: number, m: number, d: number) {
 function effective(y: number, m: number, d: number, v: string | null) {
   return v || BLANK_BY_DAYTYPE[dayTypeOf(ym(y, m), d, holidays.value)] || ''
 }
+
+function currentWidgetMonth() {
+  const date = new Date()
+  return ym(date.getFullYear(), date.getMonth() + 1)
+}
+
+watchEffect(() => {
+  const sheet = widgetSheet.value
+  if (!sheet || sheet.generation !== session.generation || sheet.month !== currentWidgetMonth() || !session.user || !session.token) return
+  // 等分組同步完成，再依國假設定補上班表的空白格預設值。
+  if (sched.syncing || !sched.me || sched.me.id !== session.user.personId || sched.group !== myGroup()) return
+  const matches = sheet.rows.filter(r => isMine(r.name))
+  if (matches.length !== 1) {
+    sendScheduleWidget(null)
+    return
+  }
+  const year = Number(sheet.month.slice(0, 4)), month = Number(sheet.month.slice(4))
+  const days = Array.from({ length: daysIn(sheet.month) }, (_, i) => {
+    const code = effective(year, month, i + 1, matches[0].days[i])
+    const color = shiftColor(code, shifts.value)
+    return {
+      code,
+      bg: isHexColor(color?.bg) ? color.bg : '#e5e7eb',
+      text: isHexColor(color?.text) ? color.text : '#374151',
+    }
+  })
+  sendScheduleWidget(scheduleWidgetSnapshot(sheet.month, days))
+})
 const myStats = computed(() => {
   if (!myRow.value) return null
   const counts: Record<string, number> = {}

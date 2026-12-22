@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 import PageHeader from '../components/PageHeader.vue'
 import { routeAllowed } from '../lib/access'
+import { hasScheduleWidget } from '../lib/scheduleWidget'
 
 const ALL = [
   { to: '/markdown', icon: '📄', label: 'Markdown 文件', desc: '開啟 .md、閱讀、編輯與匯出 PDF' },
@@ -13,7 +14,9 @@ const ALL = [
   { to: '/settings', icon: '⚙️', label: '設定',       desc: '登出、Gemini 金鑰、資料更新' },
 ]
 // 依身分只顯示有權限的功能（ADR-026）
-const LINKS = computed(() => ALL.filter(l => routeAllowed(l.to)))
+const LINKS = computed(() => ALL.filter(l => routeAllowed(l.to)).concat(hasScheduleWidget() ? [] : [
+  { to: '/install', icon: '📲', label: '安裝 MedBase', desc: 'Android APK 和網頁版安裝方式' },
+]))
 </script>
 
 <template>

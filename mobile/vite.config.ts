@@ -64,6 +64,7 @@ export default defineConfig({
     dedupe: ['vue'],
   },
   server: {
+    watch: { ignored: ['**/native/**'] },
     // 本機開發：/api 由 `vercel dev` 提供；只跑 `npm run dev` 時轉給它
     proxy: { '/api': 'http://localhost:3000' },
   },
