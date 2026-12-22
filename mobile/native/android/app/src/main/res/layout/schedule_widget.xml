@@ -8,6 +8,12 @@
             <TextView android:id="@+id/title" android:layout_width="0dp" android:layout_height="wrap_content"
                 android:layout_weight="1" android:ellipsize="end" android:singleLine="true" android:text="@string/widget_name"
                 android:textColor="#162033" android:textSize="15sp" android:textStyle="bold" />
+            <ImageButton android:id="@+id/previous_month" android:layout_width="36dp" android:layout_height="match_parent"
+                android:background="@android:color/transparent" android:contentDescription="@string/widget_previous_month"
+                android:scaleType="center" android:src="@drawable/widget_previous" />
+            <ImageButton android:id="@+id/next_month" android:layout_width="36dp" android:layout_height="match_parent"
+                android:background="@android:color/transparent" android:contentDescription="@string/widget_next_month"
+                android:scaleType="center" android:src="@drawable/widget_next" />
             <ImageButton android:id="@+id/appearance" android:layout_width="42dp" android:layout_height="match_parent"
                 android:background="@android:color/transparent" android:contentDescription="@string/widget_appearance"
                 android:scaleType="center" android:src="@drawable/widget_settings" />
@@ -38,6 +44,10 @@
                     android:text="@string/widget_reminder" android:textSize="10sp" android:textStyle="bold" />
                 <TextView android:id="@+id/reminder" android:layout_width="match_parent" android:layout_height="wrap_content"
                     android:textSize="12sp" />
+                <TextView android:id="@+id/almanac_good" android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:ellipsize="end" android:singleLine="true" android:textSize="12sp" android:visibility="gone" />
+                <TextView android:id="@+id/almanac_bad" android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:ellipsize="end" android:singleLine="true" android:textSize="12sp" android:visibility="gone" />
             </LinearLayout>
         </FrameLayout>
     </LinearLayout>

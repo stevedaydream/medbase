@@ -4,6 +4,9 @@ export interface WidgetShift {
   text: string
   lunar?: string
   reminder?: string
+  /** 農民曆宜、忌 */
+  good?: string
+  bad?: string
   mark?: { label: string; red: boolean }
 }
 
@@ -36,4 +39,18 @@ export const hasScheduleWidget = () => !!bridge()
 
 export function sendScheduleWidget(snapshot: ScheduleWidgetSnapshot | null) {
   bridge()?.postMessage(JSON.stringify(snapshot))
+}
+
+/** 當月以外的月份；snapshot 為 null 時移除該月。格式與當月不同，舊版 App 會直接忽略。 */
+export function sendOtherWidgetMonth(month: string, snapshot: ScheduleWidgetSnapshot | null) {
+  bridge()?.postMessage(JSON.stringify({ otherMonth: month, snapshot }))
+}
+
+/** 小工具可切換的其他月份：前 3 個月到後 2 個月（範圍與 Android ScheduleWidget 一致） */
+export function otherWidgetMonths(current: string): string[] {
+  const year = Number(current.slice(0, 4)), month = Number(current.slice(4))
+  return [-3, -2, -1, 1, 2].map(offset => {
+    const date = new Date(year, month - 1 + offset, 1)
+    return `${date.getFullYear()}${String(date.getMonth() + 1).padStart(2, '0')}`
+  })
 }

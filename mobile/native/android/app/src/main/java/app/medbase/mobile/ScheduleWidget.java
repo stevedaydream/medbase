@@ -20,13 +20,21 @@ import java.time.format.DateTimeFormatter;
 import java.text.NumberFormat;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.TreeSet;
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 import static app.medbase.mobile.WidgetAppearance.*;
 
 public final class ScheduleWidget extends AppWidgetProvider {
-    private static final String SNAPSHOT = "snapshot";
+    /** 1.0.1 以前只存當月的單一摘要；新資料改用每月一份。 */
+    private static final String LEGACY_SNAPSHOT = "snapshot";
+    private static final String MONTH_KEY = "month:";
+    private static final String VIEW_KEY = "view:";
+    private static final String PREVIOUS = "app.medbase.mobile.PREVIOUS_MONTH";
+    private static final String NEXT = "app.medbase.mobile.NEXT_MONTH";
+    // 範圍與手機版 scheduleWidget.ts 的 otherWidgetMonths 一致。
+    private static final int MONTHS_BEFORE = 3, MONTHS_AFTER = 2;
     private static final DateTimeFormatter MONTH = DateTimeFormatter.ofPattern("uuuuMM");
     private static final String[] WEEKDAYS = {"日", "一", "二", "三", "四", "五", "六"};
 
@@ -34,13 +42,89 @@ public final class ScheduleWidget extends AppWidgetProvider {
         if (message == null || message.length() > 8192) return;
         SharedPreferences store = preferences(context);
         if ("null".equals(message)) {
-            if (!store.contains(SNAPSHOT)) return;
-            store.edit().remove(SNAPSHOT).apply();
+            if (store.getAll().isEmpty()) return;
+            store.edit().clear().apply();
         } else {
-            if (message.equals(store.getString(SNAPSHOT, "")) || parse(message) == null) return;
-            store.edit().putString(SNAPSHOT, message).apply();
+            String key, value = message;
+            try {
+                JSONObject source = new JSONObject(message);
+                if (source.has("otherMonth")) {
+                    key = MONTH_KEY + YearMonth.parse(source.getString("otherMonth"), MONTH).format(MONTH);
+                    value = source.isNull("snapshot") ? null : source.getJSONObject("snapshot").toString();
+                } else {
+                    key = MONTH_KEY + source.getString("month");
+                }
+            } catch (JSONException | RuntimeException invalid) {
+                return;
+            }
+            if (value == null) {
+                if (!store.contains(key)) return;
+                store.edit().remove(key).apply();
+            } else {
+                Schedule schedule = parse(value);
+                if (value.equals(store.getString(key, "")) || schedule == null
+                    || !key.equals(MONTH_KEY + schedule.month.format(MONTH))) return;
+                SharedPreferences.Editor edit = store.edit().putString(key, value).remove(LEGACY_SNAPSHOT);
+                YearMonth current = YearMonth.now();
+                for (String stored : store.getAll().keySet()) {
+                    if (stored.startsWith(MONTH_KEY) && !stored.equals(key)
+                        && !inRange(YearMonth.parse(stored.substring(MONTH_KEY.length()), MONTH), current)) edit.remove(stored);
+                }
+                edit.apply();
+            }
         }
         refreshAll(context);
+    }
+
+    private static boolean inRange(YearMonth month, YearMonth current) {
+        return !month.isBefore(current.minusMonths(MONTHS_BEFORE)) && !month.isAfter(current.plusMonths(MONTHS_AFTER));
+    }
+
+    private static Schedule load(SharedPreferences store, YearMonth month) {
+        Schedule schedule = parse(store.getString(MONTH_KEY + month.format(MONTH), ""));
+        if (schedule == null) schedule = parse(store.getString(LEGACY_SNAPSHOT, ""));
+        return schedule != null && schedule.month.equals(month) ? schedule : null;
+    }
+
+    /** 可切換的月份：有班表的月份，加上一定能回去的當月。 */
+    private static TreeSet<YearMonth> months(SharedPreferences store, YearMonth current) {
+        TreeSet<YearMonth> months = new TreeSet<>();
+        months.add(current);
+        for (int offset = -MONTHS_BEFORE; offset <= MONTHS_AFTER; offset++) {
+            YearMonth month = current.plusMonths(offset);
+            if (load(store, month) != null) months.add(month);
+        }
+        return months;
+    }
+
+    /** 選擇的月份連同當時的當月一起記錄；跨月後自動回到新的當月。 */
+    private static YearMonth viewed(SharedPreferences store, int id, YearMonth current, TreeSet<YearMonth> months) {
+        String[] view = store.getString(VIEW_KEY + id, "").split(">");
+        if (view.length != 2 || !view[0].equals(current.format(MONTH))) return current;
+        YearMonth month = YearMonth.parse(view[1], MONTH);
+        return months.contains(month) ? month : current;
+    }
+
+    private static void move(Context context, int id, boolean forward) {
+        SharedPreferences store = preferences(context);
+        YearMonth current = YearMonth.now();
+        TreeSet<YearMonth> months = months(store, current);
+        YearMonth from = viewed(store, id, current, months);
+        YearMonth to = forward ? months.higher(from) : months.lower(from);
+        if (to == null) return;
+        store.edit().putString(VIEW_KEY + id, current.format(MONTH) + ">" + to.format(MONTH)).apply();
+        refresh(context, AppWidgetManager.getInstance(context), id);
+    }
+
+    private static void monthButton(Context context, WidgetAppearance appearance, RemoteViews widget, int button,
+                                    int id, String action, boolean enabled) {
+        Intent intent = new Intent(context, ScheduleWidget.class).setAction(action)
+            .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id);
+        widget.setOnClickPendingIntent(button, PendingIntent.getBroadcast(context, id, intent,
+            PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
+        appearance.color(context, widget, button, "setColorFilter", MUTED_LIGHT, MUTED_DARK);
+        widget.setInt(button, "setImageAlpha", enabled ? 255 : 70);
+        widget.setBoolean(button, "setEnabled", enabled);
     }
 
     static void refreshAll(Context context) {
@@ -54,6 +138,10 @@ public final class ScheduleWidget extends AppWidgetProvider {
     public void onReceive(Context context, Intent intent) {
         super.onReceive(context, intent);
         if (Intent.ACTION_MY_PACKAGE_REPLACED.equals(intent.getAction())) refreshAll(context);
+        if (PREVIOUS.equals(intent.getAction()) || NEXT.equals(intent.getAction())) {
+            int id = intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID);
+            if (id != AppWidgetManager.INVALID_APPWIDGET_ID) move(context, id, NEXT.equals(intent.getAction()));
+        }
     }
 
     @Override
@@ -68,7 +156,12 @@ public final class ScheduleWidget extends AppWidgetProvider {
 
     @Override
     public void onDeleted(Context context, int[] widgetIds) {
-        for (int id : widgetIds) WidgetAppearance.delete(context, id);
+        SharedPreferences.Editor edit = preferences(context).edit();
+        for (int id : widgetIds) {
+            WidgetAppearance.delete(context, id);
+            edit.remove(VIEW_KEY + id);
+        }
+        edit.apply();
     }
 
     static void refresh(Context context, AppWidgetManager manager, int id) {
@@ -94,9 +187,20 @@ public final class ScheduleWidget extends AppWidgetProvider {
         widget.setViewVisibility(R.id.reminder_card, View.GONE);
 
         LocalDate today = LocalDate.now();
-        final Schedule month = parse(preferences(context).getString(SNAPSHOT, ""));
-        if (month != null && month.month.equals(YearMonth.from(today))) {
-            widget.setTextViewText(R.id.title, context.getString(R.string.widget_month_title,
+        SharedPreferences store = preferences(context);
+        YearMonth current = YearMonth.from(today);
+        TreeSet<YearMonth> months = months(store, current);
+        YearMonth viewed = viewed(store, id, current, months);
+        monthButton(context, appearance, widget, R.id.previous_month, id, PREVIOUS, months.lower(viewed) != null);
+        monthButton(context, appearance, widget, R.id.next_month, id, NEXT, months.higher(viewed) != null);
+        final Schedule month = load(store, viewed);
+        if (month != null) {
+            Bundle options = manager.getAppWidgetOptions(id);
+            Configuration configuration = context.getResources().getConfiguration();
+            boolean landscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE;
+            int width = options.getInt(landscape ? AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH : AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 320);
+            boolean shortTitle = width < 138 + 180 * configuration.fontScale;
+            widget.setTextViewText(R.id.title, context.getString(shortTitle ? R.string.widget_month_title_short : R.string.widget_month_title,
                 month.month.getYear(), month.month.getMonthValue()));
             widget.setViewVisibility(R.id.message, View.GONE);
             RemoteViews weekdays = new RemoteViews(context.getPackageName(), R.layout.widget_weekdays);
@@ -109,16 +213,20 @@ public final class ScheduleWidget extends AppWidgetProvider {
             widget.addView(R.id.calendar, weekdays);
 
             int start = month.month.atDay(1).getDayOfWeek().getValue() % 7;
-            int dayOfMonth = today.getDayOfMonth();
-            String reminder = month.days.get(dayOfMonth - 1).reminder;
+            int dayOfMonth = viewed.equals(current) ? today.getDayOfMonth() : 0;
+            String reminder = dayOfMonth == 0 ? "" : month.days.get(dayOfMonth - 1).reminder;
+            String good = dayOfMonth == 0 ? "" : month.days.get(dayOfMonth - 1).good;
+            String bad = dayOfMonth == 0 ? "" : month.days.get(dayOfMonth - 1).bad;
             boolean hasSummary = !month.totals.isEmpty() || Double.isFinite(month.hours);
             int weeks = (start + month.days.size() + 6) / 7;
-            Bundle options = manager.getAppWidgetOptions(id);
-            boolean landscape = context.getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE;
-            int width = options.getInt(landscape ? AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH : AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 320);
             int height = options.getInt(landscape ? AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT : AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 350);
             int headerHeight = height < 320 ? 34 : 44;
             int available = height - headerHeight - 36 - (hasSummary ? 44 : 0) - (reminder.isEmpty() ? 0 : 44);
+            int almanacLines = (good.isEmpty() ? 0 : 1) + (bad.isEmpty() ? 0 : 1);
+            int almanacHeight = Math.round(almanacLines * 17 * configuration.fontScale) + (reminder.isEmpty() ? 18 : 0);
+            // 空間不夠時先讓班表看得清楚，不顯示宜忌。
+            boolean hasAlmanac = almanacLines > 0 && (available - almanacHeight) / weeks >= 25;
+            if (hasAlmanac) available -= almanacHeight;
             int rowHeight = Math.max(25, Math.min((width - 24) / 7, available / weeks));
             if (Build.VERSION.SDK_INT >= 31) widget.setViewLayoutHeight(R.id.header, headerHeight, TypedValue.COMPLEX_UNIT_DIP);
             for (int row = 0; row < start + month.days.size(); row += 7) {
@@ -145,15 +253,25 @@ public final class ScheduleWidget extends AppWidgetProvider {
                     widget.setViewVisibility(R.id.hours, View.VISIBLE);
                 }
             }
-            if (!reminder.isEmpty()) {
+            if (!reminder.isEmpty() || hasAlmanac) {
                 widget.setViewVisibility(R.id.reminder_card, View.VISIBLE);
                 appearance.color(context, widget, R.id.reminder_surface, "setColorFilter", CARD_LIGHT, CARD_DARK);
                 appearance.color(context, widget, R.id.reminder_heading, "setTextColor", ACCENT_LIGHT, ACCENT_DARK);
                 appearance.color(context, widget, R.id.reminder, "setTextColor", TEXT_LIGHT, TEXT_DARK);
                 widget.setTextViewText(R.id.reminder, reminder);
+                widget.setViewVisibility(R.id.reminder_heading, reminder.isEmpty() ? View.GONE : View.VISIBLE);
+                widget.setViewVisibility(R.id.reminder, reminder.isEmpty() ? View.GONE : View.VISIBLE);
+                almanac(context, appearance, widget, R.id.almanac_good, R.string.widget_good, hasAlmanac ? good : "");
+                almanac(context, appearance, widget, R.id.almanac_bad, R.string.widget_bad, hasAlmanac ? bad : "");
             }
         }
         manager.updateAppWidget(id, widget);
+    }
+
+    private static void almanac(Context context, WidgetAppearance appearance, RemoteViews widget, int id, int label, String items) {
+        widget.setViewVisibility(id, items.isEmpty() ? View.GONE : View.VISIBLE);
+        widget.setTextViewText(id, context.getString(label, items));
+        appearance.color(context, widget, id, "setTextColor", TEXT_LIGHT, TEXT_DARK);
     }
 
     private static RemoteViews cell(Context context, WidgetAppearance appearance, int day, Shift shift, boolean today) {
@@ -210,7 +328,8 @@ public final class ScheduleWidget extends AppWidgetProvider {
                 JSONObject mark = day.optJSONObject("mark");
                 String label = mark != null ? limit(mark.optString("label"), 8) : "";
                 shifts.add(new Shift(code, Color.parseColor(background), Color.parseColor(foreground),
-                    limit(day.optString("lunar"), 8), label, mark != null && mark.optBoolean("red"), limit(day.optString("reminder"), 160)));
+                    limit(day.optString("lunar"), 8), label, mark != null && mark.optBoolean("red"), limit(day.optString("reminder"), 160),
+                    limit(day.optString("good"), 80), limit(day.optString("bad"), 80)));
             }
             JSONArray counts = source.getJSONArray("counts");
             if (counts.length() > days.length()) return null;
@@ -230,6 +349,7 @@ public final class ScheduleWidget extends AppWidgetProvider {
 
     private static String limit(String value, int length) { return value.substring(0, Math.min(value.length(), length)); }
 
-    private record Shift(String code, int background, int foreground, String lunar, String mark, boolean holiday, String reminder) { }
+    private record Shift(String code, int background, int foreground, String lunar, String mark, boolean holiday, String reminder,
+                         String good, String bad) { }
     private record Schedule(YearMonth month, List<Shift> days, List<String> totals, double hours) { }
 }

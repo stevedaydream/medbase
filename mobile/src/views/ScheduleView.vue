@@ -14,7 +14,7 @@ import SwapCreate from '../components/SwapCreate.vue'
 import SwapInbox from '../components/SwapInbox.vue'
 import CnyRota from '../components/CnyRota.vue'
 import { shiftColor, loadMyColors } from '../lib/shiftColors'
-import { hasScheduleWidget, scheduleWidgetSnapshot, sendScheduleWidget } from '../lib/scheduleWidget'
+import { hasScheduleWidget, otherWidgetMonths, scheduleWidgetSnapshot, sendOtherWidgetMonth, sendScheduleWidget } from '../lib/scheduleWidget'
 import { isHexColor } from '@shared/sched/palette'
 import { dayTypeOf, daysIn, dateStr } from '@shared/sched/calendar'
 import { dayMark } from '@shared/sched/holidayLabel'
@@ -77,7 +77,11 @@ function parseSheet(values: (string | number)[][]): Row[] {
  * 雲端還沒有這個月的分頁時不下載；force（下拉更新）一律重新下載。
  */
 interface CachedSheet { rows: Row[]; version: string }
-const widgetSheet = shallowRef<{ generation: number; month: string; rows: Row[] }>()
+/** 小工具各月份的班表；rows 為 null 表示該月沒有已發布班表 */
+const widgetSheets = shallowRef<Record<string, { generation: number; rows: Row[] | null }>>({})
+function setWidgetSheet(month: string, generation: number, sheetRows: Row[] | null) {
+  widgetSheets.value = { ...widgetSheets.value, [month]: { generation, rows: sheetRows } }
+}
 const widgetCalendar = shallowRef<typeof import('../lib/widgetCalendar')>()
 if (hasScheduleWidget()) {
   void import('../lib/widgetCalendar').then(calendar => { widgetCalendar.value = calendar }).catch(() => {})
@@ -103,15 +107,15 @@ async function loadSchedule(force = false) {
     if (ym !== sYM.value || generation !== session.generation) return
     rows.value = parseSheet(r.data ?? [])
     if (hasScheduleWidget() && ym === currentWidgetMonth()) {
-      widgetSheet.value = { generation, month: ym, rows: rows.value }
+      setWidgetSheet(ym, generation, rows.value)
     }
     await kvSet(key, { rows: JSON.parse(JSON.stringify(rows.value)), version: r.version ?? '' })
   } catch (e) {
     if (ym !== sYM.value || generation !== session.generation) return
     const absent = (e as Error).message.includes('不存在')
     if (absent && hasScheduleWidget() && ym === currentWidgetMonth()) {
-      widgetSheet.value = undefined
       sendScheduleWidget(null)
+      setWidgetSheet(ym, generation, null)
     }
     if (!(e instanceof ApiError && e.code === 'OFFLINE') && !cached) sError.value = absent ? '' : (e as Error).message
     if (!cached) rows.value = []
@@ -146,23 +150,16 @@ function currentWidgetMonth() {
   return ym(date.getFullYear(), date.getMonth() + 1)
 }
 
-watchEffect(() => {
-  const sheet = widgetSheet.value
-  if (!sheet || sheet.generation !== session.generation || sheet.month !== currentWidgetMonth() || !session.user || !session.token) return
-  // 等分組同步完成，再依國假設定補上班表的空白格預設值。
-  if (sched.syncing || !sched.me || sched.me.id !== session.user.personId || sched.group !== myGroup()) return
-  const matches = sheet.rows.filter(r => isMine(r.name))
-  if (matches.length !== 1) {
-    sendScheduleWidget(null)
-    return
-  }
-  const year = Number(sheet.month.slice(0, 4)), month = Number(sheet.month.slice(4))
+function widgetSnapshot(month: string, sheetRows: Row[] | null) {
+  const matches = sheetRows?.filter(r => isMine(r.name)) ?? []
+  if (matches.length !== 1) return null
+  const y = Number(month.slice(0, 4)), m = Number(month.slice(4))
   let hours = 0
-  const days = Array.from({ length: daysIn(sheet.month) }, (_, i) => {
-    const code = effective(year, month, i + 1, matches[0].days[i])
+  const days = Array.from({ length: daysIn(month) }, (_, i) => {
+    const code = effective(y, m, i + 1, matches[0].days[i])
     const color = shiftColor(code, shifts.value)
-    const calendar = widgetCalendar.value?.widgetCalendarDay(year, month, i + 1)
-    const mark = markOf(year, month, i + 1) ?? (calendar?.observance ? { label: calendar.observance, red: false } : null)
+    const calendar = widgetCalendar.value?.widgetCalendarDay(y, m, i + 1)
+    const mark = markOf(y, m, i + 1) ?? (calendar?.observance ? { label: calendar.observance, red: false } : null)
     hours += shifts.value.find(s => s.code === code)?.hours ?? 0
     return {
       code,
@@ -170,10 +167,55 @@ watchEffect(() => {
       text: isHexColor(color?.text) ? color.text : '#374151',
       ...(calendar?.lunar ? { lunar: calendar.lunar } : {}),
       ...(calendar?.reminder ? { reminder: calendar.reminder } : {}),
+      ...(calendar?.good ? { good: calendar.good } : {}),
+      ...(calendar?.bad ? { bad: calendar.bad } : {}),
       ...(mark ? { mark } : {}),
     }
   })
-  sendScheduleWidget(scheduleWidgetSnapshot(sheet.month, days, hours))
+  return scheduleWidgetSnapshot(month, days, hours)
+}
+
+/** 分組同步完成，且目前看的是自己的群組 */
+const widgetReady = computed(() => !!session.user && !!session.token && !sched.syncing && !!sched.me
+  && sched.me.id === session.user.personId && sched.group === myGroup())
+
+/** 下載小工具要切換的其他月份；版本與手機暫存相同就不重新下載 */
+async function loadWidgetMonths() {
+  const versions = sched.sheetVersions
+  if (!hasScheduleWidget() || !widgetReady.value || !versions) return
+  const generation = session.generation
+  for (const month of otherWidgetMonths(currentWidgetMonth())) {
+    const version = versions[`Schedule_${month}`]
+    let sheetRows: Row[] | null = null
+    if (version) {
+      const key = `schedule:${month}`
+      const cached = await kvGet<CachedSheet | Row[]>(key)
+      if (cached && !Array.isArray(cached) && cached.version === version) sheetRows = cached.rows
+      else {
+        try {
+          const r = await gas<{ data: (string | number)[][]; version?: string }>('getSchedule', { sheetName: `Schedule_${month}` })
+          if (generation !== session.generation) return
+          sheetRows = parseSheet(r.data ?? [])
+          await kvSet(key, { rows: sheetRows, version: r.version ?? '' })
+        } catch { continue }
+      }
+    }
+    if (generation !== session.generation || versions !== sched.sheetVersions) return
+    setWidgetSheet(month, generation, sheetRows)
+  }
+}
+watch(() => widgetReady.value ? sched.sheetVersions : null, () => void loadWidgetMonths(), { immediate: true })
+
+watchEffect(() => {
+  const current = currentWidgetMonth()
+  const sheet = widgetSheets.value[current]
+  if (!widgetReady.value || sheet?.generation !== session.generation) return
+  // 當月沒有資料時送出的 null 會清空小工具，所以其他月份一律接在當月之後重送。
+  sendScheduleWidget(widgetSnapshot(current, sheet.rows))
+  for (const month of otherWidgetMonths(current)) {
+    const other = widgetSheets.value[month]
+    if (other?.generation === session.generation) sendOtherWidgetMonth(month, widgetSnapshot(month, other.rows))
+  }
 })
 const myStats = computed(() => {
   if (!myRow.value) return null

@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { widgetCalendarDay } from '../src/lib/widgetCalendar.ts'
-import { scheduleWidgetSnapshot } from '../src/lib/scheduleWidget.ts'
+import { otherWidgetMonths, scheduleWidgetSnapshot } from '../src/lib/scheduleWidget.ts'
 
 test('lunar days include the name of a leap month on its first day', () => {
   assert.equal(widgetCalendarDay(2026, 2, 17).lunar, '正月')
@@ -34,4 +34,29 @@ test('widget holiday metadata does not affect shift counts or hours', () => {
   assert.deepEqual(snapshot.counts, [{ code: 'D', count: 2 }])
   assert.equal(snapshot.hours, 24)
   assert.deepEqual(snapshot.days[0].mark, { label: '行憲', red: true })
+})
+
+test('widget months cross year boundaries and exclude the current month', () => {
+  assert.deepEqual(otherWidgetMonths('202612'), ['202609', '202610', '202611', '202701', '202702'])
+  assert.deepEqual(otherWidgetMonths('202601'), ['202510', '202511', '202512', '202602', '202603'])
+})
+
+test('solar terms replace the lunar date in traditional Chinese', () => {
+  assert.equal(widgetCalendarDay(2026, 12, 22).lunar, '冬至')
+  assert.equal(widgetCalendarDay(2026, 3, 5).lunar, '驚蟄')
+  assert.equal(widgetCalendarDay(2026, 4, 20).lunar, '穀雨')
+})
+
+test('almanac text is traditional, bounded, and keeps blanket warnings', () => {
+  const chars = new Set()
+  for (let i = 0; i < 366 * 12; i++) {
+    const date = new Date(2024, 0, 1 + i)
+    const day = widgetCalendarDay(date.getFullYear(), date.getMonth() + 1, date.getDate())
+    for (const text of [day.good, day.bad]) {
+      assert.ok(text.length <= 80 && text.split(' ').length <= 8)
+      assert.ok(text.indexOf('餘事勿取') <= 0)
+      for (const char of text) chars.add(char)
+    }
+  }
+  assert.doesNotMatch([...chars].join(''), /[进殓谢启钻坟斋动纳订车庙归宁学医竖盖门丧开会亲机涂馀无挂补渔饰墙养厕发针货财词讼结网佣习艺筑马问断蚁帐经络扫绘坏诸仓产桥猎种处满惊蛰寿]/)
 })

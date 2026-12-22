@@ -6,7 +6,7 @@ import { hasScheduleWidget } from '../lib/scheduleWidget'
 /** 安裝引導（公開頁）：桌機側欄 QR code 掃描後進入，依 Android / iOS 給不同步驟 */
 const samsung = /SamsungBrowser/.test(navigator.userAgent)
 const pageUrl = `${location.origin}/install`
-const androidVersion = '1.0.1'
+const androidVersion = '1.0.2'
 const androidApk = `/downloads/MedBase-Android-${androidVersion}.apk`
 const showAndroidApk = platform !== 'ios' && !hasScheduleWidget()
 const copied = ref(false)
@@ -32,7 +32,7 @@ async function install() {
 
       <section v-if="showAndroidApk" class="space-y-3 rounded-xl border border-hairline p-4">
         <h2 class="font-bold text-fg">Android 原生版</h2>
-        <p class="text-sm text-fg-secondary">在主畫面查看自己的當月班表和各班別次數。</p>
+        <p class="text-sm text-fg-secondary">在主畫面查看自己的班表、各班別次數、節氣和今日宜忌，可切換月份。</p>
         <a :href="androidApk" download
           class="flex min-h-12 items-center justify-center rounded-xl bg-accent px-3 text-center font-bold text-white">
           下載 Android APK {{ androidVersion }}
