@@ -1,13 +1,14 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 import { platform, inAppBrowser, iosNonSafari, installed, canPrompt, promptInstall } from '../lib/install'
+import { ANDROID_VERSION, apkPath } from '../lib/androidRelease'
 import { hasScheduleWidget } from '../lib/scheduleWidget'
 
 /** 安裝引導（公開頁）：桌機側欄 QR code 掃描後進入，依 Android / iOS 給不同步驟 */
 const samsung = /SamsungBrowser/.test(navigator.userAgent)
 const pageUrl = `${location.origin}/install`
-const androidVersion = '1.0.2'
-const androidApk = `/downloads/MedBase-Android-${androidVersion}.apk`
+const androidVersion = ANDROID_VERSION
+const androidApk = apkPath(androidVersion)
 const showAndroidApk = platform !== 'ios' && !hasScheduleWidget()
 const copied = ref(false)
 

@@ -3,6 +3,7 @@ package app.medbase.mobile;
 import android.app.Activity;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Bundle;
 import android.webkit.WebResourceRequest;
@@ -32,10 +33,14 @@ public final class ScheduleActivity extends Activity {
         browser.getSettings().setDomStorageEnabled(true);
         browser.getSettings().setAllowFileAccess(false);
         browser.getSettings().setAllowContentAccess(false);
+        browser.getSettings().setUserAgentString(browser.getSettings().getUserAgentString() + " MedBaseAndroid/" + version());
         browser.setWebViewClient(new WebViewClient() {
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
-                if (trusted(request.getUrl())) return false;
+                // WebView 不會下載檔案，更新用的 APK 交給瀏覽器。
+                String path = request.getUrl().getPath();
+                boolean download = path != null && path.startsWith("/downloads/");
+                if (trusted(request.getUrl()) && !download) return false;
                 if (request.isForMainFrame() && "https".equals(request.getUrl().getScheme())) {
                     try {
                         startActivity(new Intent(Intent.ACTION_VIEW, request.getUrl()));
@@ -76,6 +81,15 @@ public final class ScheduleActivity extends Activity {
 
     private void showSchedule(Intent intent) {
         browser.loadUrl(OPEN_WIDGET.equals(intent.getAction()) ? SCHEDULE + "?tab=all" : SCHEDULE);
+    }
+
+    /** 手機版網頁用來判斷是否有新版。 */
+    private String version() {
+        try {
+            return getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
+        } catch (PackageManager.NameNotFoundException impossible) {
+            throw new IllegalStateException(impossible);
+        }
     }
 
     private static boolean trusted(Uri uri) {

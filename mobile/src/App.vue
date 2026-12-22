@@ -2,6 +2,7 @@
 import { ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import TabBar from './components/TabBar.vue'
+import AndroidUpdatePrompt from './components/AndroidUpdatePrompt.vue'
 import { session, unlock, unlockVerified, logout } from './lib/session'
 import { bioEnabled, refreshBio, verifyBio } from './lib/biometric'
 import { loadCache, refresh, data } from './lib/data'
@@ -11,10 +12,12 @@ import { computed, onMounted, onUnmounted } from 'vue'
 import { savedToast, toastMsg, toast, installLongPressFullText } from './lib/ui'
 import { companion, protectedPage, catActive, fx, pack } from './themes/registry'
 import { autoEnsureMonths } from './lib/schedOps'
+import { installAndroidUpdateWatch, updatePrompt } from './lib/androidUpdate'
 import { installPullRefresh, pullDistance, pulling, PULL_THRESHOLD } from './lib/pull'
 
 installPullRefresh()
 installLongPressFullText()
+installAndroidUpdateWatch()
 
 const route = useRoute()
 const showCompanion = computed(() => !!companion.value && !!session.user && route.path !== '/login')
@@ -111,6 +114,9 @@ onUnmounted(() => document.removeEventListener('visibilitychange', onVisible))
       <i v-if="fx==='full'" />
     </div>
     <TabBar v-if="session.user && route.path !== '/login'" :show-companion="showCompanion" />
+
+    <!-- Android 新版提示：急救頁與上鎖時不打擾 -->
+    <AndroidUpdatePrompt v-if="updatePrompt && !protectedPage" />
 
     <!-- 閒置上鎖 -->
     <div v-if="session.user && session.locked" data-no-pull class="fixed inset-0 z-[100] bg-sunken flex items-center justify-center p-6">

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { androidUpdate, androidUpdateUrl, androidVersion, checkAndroidUpdate, isAndroidApp } from '../lib/androidUpdate'
 import { ref, onMounted } from 'vue'
 import PageHeader from '../components/PageHeader.vue'
 import { session, logout } from '../lib/session'
@@ -15,6 +16,19 @@ import { linkCodeApi } from '../lib/api'
 import { bioEnabled, bioAvailable, enableBio, disableBio, refreshBio } from '../lib/biometric'
 
 const version = __APP_VERSION__
+
+// ── Android App 檢查更新 ─────────────────────────────────────────
+const checkingUpdate = ref(false)
+async function checkUpdate() {
+  checkingUpdate.value = true
+  try {
+    if (!await checkAndroidUpdate()) toast('已是最新版本')
+  } catch {
+    toast('無法檢查更新，請確認網路後再試')
+  } finally {
+    checkingUpdate.value = false
+  }
+}
 
 // ── 生物辨識解鎖 ─────────────────────────────────────────────────
 const bioSupported = ref(false)
@@ -175,6 +189,21 @@ const THEMES: { key: ThemeMode; label: string }[] = [
           <p>若沒有自動開啟 LINE，請複製下方文字傳給「醫院群組助手」（10 分鐘內有效）：</p>
           <button @click="copyLinkText" class="w-full p-2 rounded-lg bg-sunken border border-hairline font-mono text-left break-all text-fg-secondary">綁定 {{ linkCode }}</button>
         </div>
+      </section>
+
+      <!-- Android App 更新 -->
+      <section v-if="isAndroidApp" class="p-4 rounded-2xl bg-surface border border-hairline space-y-3">
+        <div class="flex items-center justify-between gap-3">
+          <div>
+            <p class="font-bold text-fg">Android App</p>
+            <p class="text-xs text-muted">目前版本 {{ androidVersion || '1.0.2 或更早' }}</p>
+          </div>
+          <button @click="checkUpdate" :disabled="checkingUpdate" class="h-9 px-4 rounded-xl bg-accent text-white text-sm font-bold disabled:opacity-40">
+            {{ checkingUpdate ? '檢查中…' : '檢查更新' }}
+          </button>
+        </div>
+        <a v-if="androidUpdate" :href="androidUpdateUrl"
+          class="flex h-11 items-center justify-center rounded-xl border border-accent text-sm font-bold text-accent">下載新版 {{ androidUpdate.version }}</a>
       </section>
 
       <!-- 資料更新 -->
