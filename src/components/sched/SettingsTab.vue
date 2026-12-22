@@ -4,12 +4,14 @@ import { useSchedStore, saveGlobal, appendLog, actorName, recompute, leaveRulesO
 import {
   leaveOf, compAccrueOf, LEAVE_LABELS, DEFAULT_LEAVE_RULES, hasDutyPay, fmtDutyPay, packDutyPay, unpackDutyPay, type LeaveRules,
 } from "@/shared/sched/leave";
-import { COLOR_PALETTE, colorOf } from "@/shared/sched/palette";
+import { COLOR_PALETTE } from "@/shared/sched/palette";
 import {
   DEFAULT_SHIFTS, DEFAULT_QUOTA_ITEMS, DEFAULT_RULES, FLAG_DEFS, LEAVE_SHIFTS, PAY_DAYS, newId, clone,
   type ShiftDef, type PayDay, type QuotaItem, type ShiftCategory, type FlagKey, type LeaveKind,
 } from "@/shared/sched/types";
 import { WEEKDAY_LABEL } from "@/shared/sched/calendar";
+import { useUiSettings } from "@/stores/uiSettings";
+import { desktopShiftColors } from "./shiftColors";
 import SubTabs from "./SubTabs.vue";
 
 const props = defineProps<{ canEdit: boolean }>();
@@ -25,6 +27,7 @@ const SECTIONS: { key: Section; label: string }[] = [
 const section = ref<Section>("shifts");
 const emit = defineEmits<{ toast: [msg: string] }>();
 const store = useSchedStore();
+const ui = useUiSettings();
 
 const CATEGORIES: ShiftCategory[] = ["D", "N", "OFF", "S1", "H3", "OTHER"];
 const SHIFT_BOOLS: { key: keyof ShiftDef; label: string; title: string }[] = [
@@ -97,7 +100,7 @@ onMounted(() => {
 });
 
 function colorStyle(key: string) {
-  const c = colorOf(key);
+  const c = desktopShiftColors(key, ui.resolvedDark);
   return { backgroundColor: c.bg, color: c.text };
 }
 

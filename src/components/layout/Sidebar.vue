@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import { ref, watch, onMounted, onUnmounted } from "vue";
 import { useRoute, useRouter } from "vue-router";
+import { useStorage } from "@vueuse/core";
 import UiIcon from "@/shared/UiIcon.vue";
+import DockableSidebar from "@/components/layout/DockableSidebar.vue";
 import NpDutySidebarCard from "@/components/NpDutySidebarCard.vue";
 import MobileQrDialog from "@/components/MobileQrDialog.vue";
 import ThemeToggle from "@/components/ThemeToggle.vue";
@@ -9,6 +11,7 @@ import ThemeToggle from "@/components/ThemeToggle.vue";
 
 const route  = useRoute();
 const router = useRouter();
+const scheduleSidebarPinned = useStorage("medbase-schedule-sidebar-pinned", true);
 
 // 手機版 QR code：側欄按鈕或 Ctrl+K（任一頁加 ?show=mobile-qr）開啟
 const showMobileQr = ref(false);
@@ -139,6 +142,9 @@ onUnmounted(() => {
 </script>
 
 <template>
+  <DockableSidebar v-model="scheduleSidebarPinned" side="left" panel-id="app-sidebar"
+    label="左側欄" :enabled="route.path === '/schedule'" :dragging="dragFrom !== null"
+    v-slot="{ pinned, togglePin }">
   <aside class="flex flex-col w-[clamp(210px,12rem,254px)] shrink-0 h-screen overflow-y-auto border-r bg-surface border-hairline relative">
 
     <div class="flex items-center gap-0.5 h-16 pl-1.5 pr-2 shrink-0">
@@ -148,7 +154,14 @@ onUnmounted(() => {
         <UiIcon name="care" class="size-8 p-1 rounded-lg bg-accent text-white shrink-0" />
         MedBase
       </button>
-      <ThemeToggle />
+      <button v-if="route.path === '/schedule'" type="button" data-dock-pin
+        class="grid size-7 shrink-0 place-items-center rounded hover:bg-raised focus-visible:outline-accent cursor-pointer"
+        :class="pinned ? 'text-accent' : 'text-muted'"
+        :aria-label="pinned ? '取消釘選左側欄' : '釘選左側欄'"
+        :title="pinned ? '取消釘選左側欄，改為自動隱藏' : '釘選左側欄'"
+        @click="togglePin">
+        <UiIcon name="pin" class="size-4" :class="{ '-rotate-45': pinned }" />
+      </button>
     </div>
     <NpDutySidebarCard class="mx-3 shrink-0" />
 
@@ -188,29 +201,33 @@ onUnmounted(() => {
       </div>
     </nav>
 
-    <details class="mx-3 border-t border-hairline" :open="bottomNav.some(item => item.path === route.path)">
-      <summary class="cursor-pointer py-2 px-2 text-sm text-fg-secondary">設定與管理</summary>
-    <div class="pb-2">
-      <RouterLink
-        v-for="item in bottomNav" :key="item.path"
-        :to="item.path"
-        class="flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm transition-colors"
-        :class="route.path === item.path
-          ? 'bg-accent/10 text-accent font-semibold'
-          : 'text-fg-secondary hover:bg-elevated hover:text-fg'"
-      >
-        <UiIcon :name="item.icon" />
-        <span>{{ item.label }}</span>
-      </RouterLink>
-
+    <div class="relative mx-3 border-t border-hairline">
+      <details :open="bottomNav.some(item => item.path === route.path)">
+        <summary class="cursor-pointer py-2 pl-2 pr-16 text-sm leading-5 text-fg-secondary">設定與管理</summary>
+        <div class="pb-2">
+          <RouterLink
+            v-for="item in bottomNav" :key="item.path"
+            :to="item.path"
+            class="flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm transition-colors"
+            :class="route.path === item.path
+              ? 'bg-accent/10 text-accent font-semibold'
+              : 'text-fg-secondary hover:bg-elevated hover:text-fg'"
+          >
+            <UiIcon :name="item.icon" />
+            <span>{{ item.label }}</span>
+          </RouterLink>
+        </div>
+      </details>
+      <div class="absolute top-1.5 right-2 flex">
+        <ThemeToggle />
+      </div>
     </div>
-    </details>
     <MobileQrDialog v-if="showMobileQr" @close="showMobileQr = false" />
 
     <!-- 版本號 -->
     <div class="px-3 pb-3 flex items-center gap-2">
       <span class="text-xs text-muted truncate" title="Copyright © 2026 stevedaydream">© 2026 stevedaydream</span>
-      <span class="ml-auto shrink-0 text-xs text-muted">v1.4.1</span>
+      <span class="ml-auto shrink-0 text-xs text-muted">v1.4.2</span>
     </div>
 
     <!-- Drag ghost -->
@@ -226,4 +243,5 @@ onUnmounted(() => {
     </Teleport>
 
   </aside>
+  </DockableSidebar>
 </template>

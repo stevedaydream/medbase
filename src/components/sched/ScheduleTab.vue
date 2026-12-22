@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref, computed, watch, onMounted, onUnmounted } from "vue";
+import { useNow, useStorage } from "@vueuse/core";
 import { useSchedStore, sortedYms, personById, snapshot } from "@/composables/useSchedStore";
 import { prefillSwapCells, prefillSwapCandidates, prefillSwapCautions } from "@/shared/sched/ops";
 import { useSchedSession, getMachineId } from "@/composables/useSchedSession";
@@ -9,11 +10,12 @@ import {
 } from "@/composables/useSchedFlow";
 import type { Layer, CellRef, EditReason } from "@/composables/useGridEditor";
 import { RULE_LABELS, type Issue, type RuleCode } from "@/shared/sched/engine/validate";
-import { prevYm } from "@/shared/sched/calendar";
+import { prevYm, toYm } from "@/shared/sched/calendar";
 import { uploadedScheduleDiffs } from "@/shared/sched/engine/prefill";
 import { DEFAULT_GROUP } from "@/shared/sched/groups";
 import SchedGrid from "./SchedGrid.vue";
 import SidePanel from "./SidePanel.vue";
+import DockableSidebar from "@/components/layout/DockableSidebar.vue";
 import MonthSettings from "./MonthSettings.vue";
 import SnapshotPanel from "./SnapshotPanel.vue";
 import ExcelTemplatePanel from "./ExcelTemplatePanel.vue";
@@ -26,16 +28,14 @@ const store = useSchedStore();
 const session = useSchedSession();
 const isStaff = computed(() => session.role !== "employee");
 
-const yms = computed(() => sortedYms());
-function defaultYm() {
-  const list = yms.value;
-  return list.find(y => store.months[y].status === "scheduling")
-    ?? list.find(y => store.months[y].status === "open")
-    ?? list[list.length - 1] ?? "";
-}
-const ym = ref(defaultYm());
-watch(yms, () => { if (!yms.value.includes(ym.value)) ym.value = defaultYm(); });
+const today = useNow({ interval: 60_000 });
+const currentYm = computed(() => toYm(today.value.getFullYear(), today.value.getMonth() + 1));
+const availableYms = computed(() => sortedYms());
+const yms = computed(() => [...new Set([...availableYms.value, currentYm.value])].sort());
+const ym = ref(currentYm.value);
+watch(yms, list => { if (!list.includes(ym.value)) ym.value = currentYm.value; });
 const month = computed(() => store.months[ym.value]);
+const todayDay = computed(() => ym.value === currentYm.value ? today.value.getDate() : null);
 
 const layer = ref<Layer>("sched");
 /** 開放預班的月份：Excel 已上傳排班時，排班人員預設看 Excel 的排班（唯讀），可切回預班層 */
@@ -237,6 +237,13 @@ const showSettings = ref(false);
 const focus = ref<CellRef | null>(null);
 const grid = ref<InstanceType<typeof SchedGrid> | null>(null);
 const side = ref<InstanceType<typeof SidePanel> | null>(null);
+const sidePinned = useStorage("medbase-schedule-details-pinned", true);
+const sideDock = ref<InstanceType<typeof DockableSidebar> | null>(null);
+function showCellLog(cell: CellRef) {
+  focus.value = cell;
+  sideDock.value?.reveal();
+  side.value?.showLog();
+}
 const STATUS = { open: "開放預班", scheduling: "排班中", published: "已發布" } as const;
 const idx = computed(() => yms.value.indexOf(ym.value));
 function step(d: number) { const n = yms.value[idx.value + d]; if (n) ym.value = n; }
@@ -347,16 +354,20 @@ const lockTime = computed(() => lock.value ? new Date(lock.value.at).toLocaleStr
       <button class="px-2 py-1 text-muted" @click="reopenAsk = null">取消</button>
     </div>
 
-    <div v-if="!month" class="flex-1 flex items-center justify-center text-sm text-muted">尚無月份，請從「Excel 匯入」匯入起點月份</div>
+    <div v-if="!month" class="flex-1 flex items-center justify-center text-sm text-muted">
+      {{ availableYms.length ? "當月尚無班表資料，可選擇其他月份" : "尚無班表資料，請從「Excel 匯入」匯入起點月份" }}
+    </div>
     <div v-else class="flex-1 flex overflow-hidden">
       <div class="flex-1 overflow-hidden">
-        <SchedGrid ref="grid" :ym="ym" :layer="layer" :show-inactive="showInactive" :has-lock="hasLock" :post-edit="postEdit"
+        <SchedGrid ref="grid" :ym="ym" :layer="layer" :show-inactive="showInactive" :has-lock="hasLock" :post-edit="postEdit" :today-day="todayDay"
           @toast="m => emit('toast', m)" @issues="v => (issues = v)" @focus="c => (focus = c)"
-          @showlog="c => { focus = c; side?.showLog(); }" @needreason="n => (reasonFor = n)" @swap="c => (swapCell = c)" @prefillswap="openPrefillSwap" />
+          @showlog="showCellLog" @needreason="n => (reasonFor = n)" @swap="c => (swapCell = c)" @prefillswap="openPrefillSwap" />
       </div>
-      <div class="w-80 flex-shrink-0">
-        <SidePanel ref="side" :ym="ym" :issues="issues" :focus="focus" @goto="onGoto" />
-      </div>
+      <DockableSidebar ref="sideDock" v-model="sidePinned" side="right" panel-id="schedule-side-panel"
+        label="右側面板" v-slot="{ pinned, togglePin }">
+        <SidePanel ref="side" class="w-80" :ym="ym" :issues="issues" :focus="focus"
+          :pinned="pinned" @goto="onGoto" @toggle-pin="togglePin" />
+      </DockableSidebar>
     </div>
 
     <MonthSettings v-if="showSettings && month" :ym="ym" @close="showSettings = false" @toast="m => emit('toast', m)" />

@@ -6,9 +6,10 @@ import type { CellRef } from "@/composables/useGridEditor";
 import QuotaPreview from "./QuotaPreview.vue";
 import { deleteSwap, settleDebt, removePrefillSwap } from "@/composables/useSchedFlow";
 import { useSchedSession } from "@/composables/useSchedSession";
+import UiIcon from "@/shared/UiIcon.vue";
 
-const props = defineProps<{ ym: string; issues: Issue[]; focus: CellRef | null }>();
-const emit = defineEmits<{ goto: [cell: CellRef] }>();
+const props = defineProps<{ ym: string; issues: Issue[]; focus: CellRef | null; pinned: boolean }>();
+const emit = defineEmits<{ goto: [cell: CellRef]; togglePin: [] }>();
 const store = useSchedStore();
 
 type Tab = "issues" | "quota" | "swap" | "change" | "log";
@@ -81,6 +82,14 @@ defineExpose({ showLog: () => { tab.value = "log"; onlyCell.value = true; } });
         class="flex-1 py-2 border-b-2 -mb-px whitespace-nowrap"
         :class="tab === t[0] ? 'border-accent text-fg font-semibold' : 'border-transparent text-muted hover:text-fg-secondary'"
         @click="tab = t[0]">{{ t[1] }}</button>
+      <button type="button" data-dock-pin
+        class="grid w-8 shrink-0 place-items-center rounded hover:bg-raised focus-visible:outline-accent cursor-pointer"
+        :class="pinned ? 'text-accent' : 'text-muted'"
+        :aria-label="pinned ? '取消釘選右側面板' : '釘選右側面板'"
+        :title="pinned ? '取消釘選右側面板，改為自動隱藏' : '釘選右側面板'"
+        @click="emit('togglePin')">
+        <UiIcon name="pin" class="size-4" :class="{ '-rotate-45': pinned }" />
+      </button>
     </div>
 
     <div class="flex-1 overflow-y-auto">

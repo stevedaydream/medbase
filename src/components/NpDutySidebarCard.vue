@@ -1,5 +1,7 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref } from "vue";
+import { computed, onMounted, onUnmounted, ref, watch } from "vue";
+import { useEventListener } from "@vueuse/core";
+import { useRoute } from "vue-router";
 import DutyDate from "@/shared/DutyDate.vue";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { getNpDutyUrl, loadNpDuty, localDateKey, NP_DUTY_UPDATED_EVENT, type NpDutyAssignment } from "@/composables/useNpDuty";
@@ -13,6 +15,8 @@ interface DisplayRow extends NpDutyAssignment {
 }
 
 const view = ref("today");
+const card = ref<HTMLElement | null>(null);
+const route = useRoute();
 const group = ref<"NP" | "VS">("NP");
 const rows = ref<DisplayRow[]>([]);
 const loaded = ref(false);
@@ -91,6 +95,19 @@ function switchView(v: string) {
   refresh();
 }
 
+function resetDate() {
+  if (view.value !== "today") switchView("today");
+}
+
+function onOutside(event: Event) {
+  if (card.value && !event.composedPath().includes(card.value)) resetDate();
+}
+
+useEventListener(document, "pointerdown", onOutside, { capture: true });
+useEventListener(document, "focusin", onOutside);
+useEventListener(window, "blur", resetDate);
+watch(() => route.path, resetDate);
+
 function openDownload() {
   if (downloadUrl.value) openUrl(downloadUrl.value);
 }
@@ -110,7 +127,7 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <section class="flex flex-col h-[clamp(182px,26vh,260px)] border-t border-hairline py-2" aria-label="NP 與 VS 值班">
+  <section ref="card" class="flex flex-col h-[clamp(182px,26vh,260px)] border-t border-hairline py-2" aria-label="NP 與 VS 值班">
     <DutyDate class="shrink-0" :date="viewDate" @select="switchView" />
     <div class="grid shrink-0 grid-cols-4 gap-1 my-1 text-xs font-bold">
       <button v-for="v in ['today', 'tomorrow']" :key="v" @click="switchView(v)"

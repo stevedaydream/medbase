@@ -13,6 +13,7 @@ const paths = {
   search: 'M17 10a7 7 0 1 1-14 0a7 7 0 1 1 14 0 M15 15l6 6',
   home: 'M3 11l9-8 9 8v10h-6v-7H9v7H3z',
   more: 'M4 12h1 M11 12h1 M18 12h1',
+  pin: 'M16 3l5 5-4 1-3 3v4l-2 2-6-6 2-2h4l3-3z M9 15l-6 6',
   keyboard: 'M2 5h20v14H2z M6 10h.2 M10 10h.2 M14 10h.2 M18 10h.2 M8 15h8',
   data: 'M3 6a9 3 0 1 0 18 0a9 3 0 1 0-18 0v12a9 3 0 0 0 18 0V6 M3 12a9 3 0 0 0 18 0',
   settings: 'M3 7h5m4 0h9 M3 17h10m4 0h4 M8 5h4v4H8z M13 15h4v4h-4z',

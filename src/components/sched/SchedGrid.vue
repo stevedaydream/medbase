@@ -9,17 +9,19 @@ import { cellFnOf } from "@/shared/sched/engine/prefill";
 import { needOf } from "@/shared/sched/engine/staffing";
 import { validate, personStats, dayStats, shiftMap, type Issue, type GridCtx } from "@/shared/sched/engine/validate";
 import { daysIn, dayTypeOf, dowOf, dateStr, WEEKDAY_LABEL, prevYm } from "@/shared/sched/calendar";
-import { colorOf } from "@/shared/sched/palette";
+import { useUiSettings } from "@/stores/uiSettings";
+import { desktopShiftColors } from "./shiftColors";
 import { dayMark } from "@/shared/sched/holidayLabel";
 import { cellKey, CONSTRAINT_MARKS, FLAG_DEFS, isNewOn, type Flags, type RosterEntry, type SnapshotDoc } from "@/shared/sched/types";
 
-const props = defineProps<{ ym: string; layer: Layer; showInactive: boolean; hasLock: boolean; postEdit: boolean }>();
+const props = defineProps<{ ym: string; layer: Layer; showInactive: boolean; hasLock: boolean; postEdit: boolean; todayDay: number | null }>();
 const emit = defineEmits<{
   toast: [msg: string]; issues: [list: Issue[]]; focus: [cell: CellRef | null]; showlog: [cell: CellRef];
   needreason: [count: number]; swap: [cell: CellRef]; prefillswap: [cell: CellRef];
 }>();
 
 const store = useSchedStore();
+const ui = useUiSettings();
 const ymRef = computed(() => props.ym);
 const layerRef = computed(() => props.layer);
 const ed = useGridEditor(ymRef, layerRef, computed(() => props.hasLock), computed(() => props.postEdit));
@@ -150,7 +152,7 @@ function cellStyle(id: string, d: number) {
   const v = display(id, d);
   const s = sm.value.get(v);
   if (!s) return {};
-  const c = colorOf(s.color);
+  const c = desktopShiftColors(s.color, ui.resolvedDark);
   return { backgroundColor: c.bg, color: c.text };
 }
 function origin(id: string, d: number): "pre" | "sys" | "" {
@@ -264,7 +266,7 @@ const menuCodes = computed(() => {
 function codeStyle(code: string) {
   const s = sm.value.get(code);
   if (!s) return { backgroundColor: "var(--color-elevated)", color: "var(--color-danger)", border: "1.5px solid var(--color-danger)" };
-  const c = colorOf(s.color);
+  const c = desktopShiftColors(s.color, ui.resolvedDark);
   return { backgroundColor: c.bg, color: c.text, border: `1.5px solid ${c.text}` };
 }
 function radialPos(i: number, total: number) {
@@ -402,6 +404,11 @@ function onWheel(e: WheelEvent) {
 
 // 供外部（問題清單）跳到某格
 const gridEl = ref<HTMLElement | null>(null);
+watch([gridEl, () => props.todayDay], ([el, day]) => {
+  if (day !== null) {
+    el?.querySelector('th[aria-current="date"]')?.scrollIntoView({ block: "nearest", inline: "center" });
+  }
+}, { flush: "post" });
 function goTo(c: CellRef) {
   anchor.value = c; focusCell.value = c;
   nextTick(() => {
@@ -435,12 +442,17 @@ const statusOf = (id: string, itemId: string) => {
             {{ layer === "pre" ? "預班層" : "排班層" }}
           </th>
           <th v-for="(h, i) in heads" :key="'d' + i" class="w-9 min-w-[2.25rem] font-semibold pt-1"
-            :class="[h.rest ? 'text-danger' : 'text-fg-secondary', dayIssue.has(i + 1) ? 'bg-danger/10' : '']">{{ i + 1 }}</th>
+            :aria-current="i + 1 === todayDay ? 'date' : undefined" :title="i + 1 === todayDay ? '今天' : undefined"
+            :class="[
+              i + 1 === todayDay ? 'bg-accent/20 text-accent' : h.rest ? 'text-danger' : 'text-fg-secondary',
+              dayIssue.has(i + 1) ? (i + 1 === todayDay ? 'underline decoration-danger' : 'bg-danger/10') : '',
+            ]">{{ i + 1 }}</th>
           <th v-for="it in items" :key="it.id" rowspan="2" class="px-1.5 text-muted font-medium whitespace-nowrap">{{ it.name }}</th>
           <th rowspan="2" class="px-1.5 text-muted font-medium">總時</th>
         </tr>
         <tr>
-          <th v-for="(h, i) in heads" :key="'w' + i" class="font-normal pb-1 border-b border-hairline leading-tight" :class="h.rest ? 'text-danger' : 'text-muted'">
+          <th v-for="(h, i) in heads" :key="'w' + i" class="font-normal pb-1 border-b border-hairline leading-tight"
+            :class="[h.rest ? 'text-danger' : 'text-muted', i + 1 === todayDay ? 'bg-accent/20' : '']">
             {{ h.dow }}<div class="text-2xs text-accent h-3 overflow-hidden">{{ h.tag }}</div>
           </th>
         </tr>
@@ -537,7 +549,7 @@ const statusOf = (id: string, itemId: string) => {
 
     <!-- 右鍵選單 -->
     <div v-if="ctxMenu" class="fixed inset-0 z-50" @mousedown.self="closeMenus" @contextmenu.prevent="closeMenus">
-      <div class="absolute w-52 bg-surface border border-hairline rounded-lg shadow-2xl py-1 text-xs" :style="{ left: ctxMenu.x + 'px', top: ctxMenu.y + 'px' }">
+      <div class="absolute w-52 bg-surface border border-hairline rounded-lg shadow-2xl py-1 text-xs text-fg" :style="{ left: ctxMenu.x + 'px', top: ctxMenu.y + 'px' }">
         <div class="px-3 py-1 text-muted">{{ personById(ctxMenu.cell.personId)?.name }}　{{ Number(ym.slice(4)) }}/{{ ctxMenu.cell.day }}{{ selCells.length > 1 ? `（${selCells.length} 格）` : "" }}</div>
         <template v-if="ed.editable.value">
           <div class="grid grid-cols-5 gap-1 px-2 py-1">

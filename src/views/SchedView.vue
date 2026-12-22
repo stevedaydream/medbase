@@ -118,7 +118,7 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div class="h-full flex flex-col overflow-hidden bg-surface">
+  <div class="sched-view h-full flex flex-col overflow-hidden bg-surface text-fg">
     <div v-if="loadError" class="p-6 text-sm text-danger">{{ loadError }}</div>
     <div v-else-if="!store.loaded" class="p-6 text-sm text-muted">載入中…</div>
 
