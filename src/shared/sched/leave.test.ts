@@ -89,6 +89,17 @@ describe("假勤帳", () => {
     const draft = leaveLedger(base({ hireDate: "", months: [month("202602", codes, false)] }));
     expect(draft.balance.comp).toBe(0);
   });
+  it("自訂的「國」（休息日、不扣假）算已休，不多給補假；特休、非休息日的班不算", () => {
+    const codes: Record<number, string> = {};
+    for (const d of [1, 7, 8, 14, 15, 21, 22]) codes[d] = "OFF"; // 2026-02 應休 8 天
+    const nat = { code: "國", name: "國定假日", color: "rose", hotkey: "", hours: 0, staffing: false, takesOff: true, reducesOff: false, isRest: true, category: "OTHER" as const };
+    const run = (code: string, isRest = true) => leaveLedger(base({
+      hireDate: "", shifts: [...DEFAULT_SHIFTS, { ...nat, isRest }], months: [month("202602", { ...codes, 28: code })],
+    })).months["202602"];
+    expect(run("國")).toMatchObject({ offDays: 8, compFromUnrest: 0 });
+    expect(run("特休").compFromUnrest).toBe(8);
+    expect(run("國", false).compFromUnrest).toBe(8);
+  });
   it("補換假：加班登記；使用補假、補換假扣餘額", () => {
     const l = leaveLedger(base({
       hireDate: "",

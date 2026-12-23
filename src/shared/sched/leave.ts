@@ -3,7 +3,7 @@
  * 一律以小時記帳。桌機（排班提醒）與手機（我的班統計）共用。
  *
  * - 特休：到職滿半年與之後每個到職週年給額度；期滿未休完轉展延保留一年，展延期滿作廢。先扣展延再扣當年度
- * - 補假：每排一班累積該班別的補假時數＋（應休天數 − 實際 OFF 天數）× 1 天時數；只在月份發布後計入
+ * - 補假：每排一班累積該班別的補假時數＋（應休天數 − 已休天數）× 1 天時數；已休含 OFF 與不扣假的休息日班別；只在月份發布後計入
  * - 補換假：員工登記的加班時數
  */
 import { PAY_DAYS, type HolidayDoc, type LeaveKind, type ShiftDef, type MonthDoc, type PrebookDoc, type DutyPay, type PayDay } from "./types";
@@ -315,9 +315,10 @@ export function leaveLedger(inp: LeaveInput): LeaveLedger {
       if (!inp.today || date <= inp.today) expireCarry(date);
       const code = m.code(d);
       if (!code) continue;
-      if (code === "OFF") st.offDays++;
       const s = byCode.get(code);
       const lv = leaveOf(s, hpd);
+      // 已休＝OFF 與不扣假的休息日班別（例如自訂的「國」）；特休等假別另外扣餘額，不算應休
+      if (code === "OFF" || (s?.isRest && !lv)) st.offDays++;
       if (lv) {
         st.used[lv.kind] += lv.hours;
         if (lv.kind === "annual") bal.annual -= lv.hours - useCarry(lv.hours);

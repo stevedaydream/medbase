@@ -116,7 +116,7 @@ const ymLabel = computed(() => `${Number(props.ym.slice(4))} 月`)
           <span class="text-fg-secondary">累積補假</span>
           <span class="font-bold tabular-nums">{{ fmt(stat.compFromShifts + stat.compFromUnrest) }}</span>
         </div>
-        <p class="text-xs text-muted">值班超時 {{ fmt(stat.compFromShifts) }}；應休 {{ stat.requiredOff }} 天、實際 OFF {{ stat.offDays }} 天，沒休完 {{ fmt(stat.compFromUnrest) }}</p>
+        <p class="text-xs text-muted">值班超時 {{ fmt(stat.compFromShifts) }}；應休 {{ stat.requiredOff }} 天、已休 {{ stat.offDays }} 天，沒休完 {{ fmt(stat.compFromUnrest) }}</p>
         <div class="flex justify-between">
           <span class="text-fg-secondary">累積補換假（加班）</span>
           <span class="font-bold tabular-nums">{{ fmt(stat.swapFromOvertime) }}</span>
