@@ -8,6 +8,7 @@ import { session } from '../lib/session'
 import { toast } from '../lib/ui'
 import { usePullRefresh } from '../lib/pull'
 import { sched, syncSchedDocs, loadSchedCache, doc, setMyPrebook, markNoticesRead, isStaff, myGroup, setActiveGroup } from '../lib/sched'
+import SheetVersion from '../components/SheetVersion.vue'
 import ScheduleStaff from '../components/ScheduleStaff.vue'
 import ScheduleCalendar from '../components/ScheduleCalendar.vue'
 import LeaveStats from '../components/LeaveStats.vue'
@@ -62,6 +63,9 @@ const sy = ref(today.getFullYear()), sm = ref(today.getMonth() + 1)
 const sYM = computed(() => ym(sy.value, sm.value))
 interface Row { name: string; days: (string | null)[] }
 const rows = ref<Row[]>([])
+/** 畫面上這份班表的發布版本（雲端寫入時間），與 rows 一起更新 */
+const sVersion = ref('')
+const sStatus = computed(() => doc<EstDoc>(`est:${sYM.value}`)?.status)
 const sLoading = ref(false)
 const sError = ref('')
 function moveS(d: number) { const t = shiftMonth(sy.value, sm.value, d); sy.value = t.y; sm.value = t.m }
@@ -96,6 +100,7 @@ async function loadSchedule(force = false) {
   const cached: CachedSheet | null = Array.isArray(raw) ? { rows: raw, version: '' } : raw ?? null
   if (ym !== sYM.value || generation !== session.generation) return
   rows.value = cached?.rows ?? []
+  sVersion.value = cached?.version ?? ''
   const versions = sched.sheetVersions
   const remoteVer = versions?.[`Schedule_${ym}`] ?? ''
   if (!force && versions) {
@@ -107,6 +112,7 @@ async function loadSchedule(force = false) {
     const r = await gas<{ data: (string | number)[][]; version?: string }>('getSchedule', { sheetName: `Schedule_${ym}` })
     if (ym !== sYM.value || generation !== session.generation) return
     rows.value = parseSheet(r.data ?? [])
+    sVersion.value = r.version ?? ''
     if (hasScheduleWidget() && ym === currentWidgetMonth()) {
       setWidgetSheet(ym, generation, rows.value)
     }
@@ -385,6 +391,7 @@ const fmtTime = (iso: string) => { const d = new Date(iso); return `${d.getMonth
       <p v-else-if="!rows.length" class="cat-empty py-12 text-center text-sm text-muted">此月尚無已發布的班表</p>
       <p v-else-if="!myRow" class="mx-4 p-4 rounded-2xl bg-surface border border-hairline text-sm text-fg-secondary">此月班表沒有你的班（{{ myName }}）</p>
       <template v-else>
+        <SheetVersion :version="sVersion" :status="sStatus" />
         <div class="grid grid-cols-7 gap-1 px-3">
           <div v-for="w in DOW" :key="w" class="text-center text-xs text-muted py-1">{{ w }}</div>
           <div v-for="n in new Date(sy, sm - 1, 1).getDay()" :key="`b${n}`" />
@@ -399,7 +406,7 @@ const fmtTime = (iso: string) => { const d = new Date(iso); return `${d.getMonth
             </span>
           </button>
         </div>
-        <p v-if="sched.me" class="px-4 mt-2 text-xs text-muted">點日期可以找同事換班（同日互換、跨日、代班，可一次選多天）</p>
+        <p v-if="sched.me && (!sStatus || sStatus === 'published')" class="px-4 mt-2 text-xs text-muted">點日期可以找同事換班（同日互換、跨日、代班，可一次選多天）</p>
         <div v-if="myStats" class="mx-4 mt-4 p-4 rounded-2xl bg-surface border border-hairline text-sm">
           <div class="flex flex-wrap gap-x-4 gap-y-1">
             <span v-for="(n, c) in myStats.counts" :key="c"><b>{{ c }}</b> {{ n }}</span>
@@ -420,7 +427,8 @@ const fmtTime = (iso: string) => { const d = new Date(iso); return `${d.getMonth
       </div>
       <p v-if="sLoading" class="py-12 text-center text-sm text-muted">載入中…</p>
       <p v-else-if="!rows.length" class="cat-empty py-12 text-center text-sm text-muted">此月尚無已發布的班表</p>
-      <div v-else ref="tableBox" class="overflow-x-auto">
+      <SheetVersion v-if="!sLoading && rows.length" :version="sVersion" :status="sStatus" />
+      <div v-if="!sLoading && rows.length" ref="tableBox" class="overflow-x-auto">
         <table class="text-sm border-separate border-spacing-0 min-w-max">
           <thead>
             <tr>
