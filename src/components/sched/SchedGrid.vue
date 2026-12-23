@@ -406,6 +406,50 @@ function onWheel(e: WheelEvent) {
   else el.scrollLeft += e.deltaY;
 }
 
+// ── 姓名欄寬度：拖曳右緣調整並記在本機，點兩下恢復預設（隨內容） ──────
+const NAME_W_KEY = "sched-name-width";
+const NAME_W_MIN = 2.5, NAME_W_MAX = 20;   // rem，跟著字級縮放
+const clampNameW = (v: number) => Math.min(NAME_W_MAX, Math.max(NAME_W_MIN, v));
+const nameW = ref<number | null>((() => {
+  try {
+    const v = parseFloat(localStorage.getItem(NAME_W_KEY) ?? "");
+    return Number.isFinite(v) ? clampNameW(v) : null;
+  } catch { return null; }
+})());
+function saveNameW() {
+  try {
+    if (nameW.value === null) localStorage.removeItem(NAME_W_KEY);
+    else localStorage.setItem(NAME_W_KEY, String(nameW.value));
+  } catch { /* 封鎖儲存時只在本次有效 */ }
+}
+let nameDrag: { x: number; w: number; rem: number; moved: boolean } | null = null;
+function onGripDown(e: PointerEvent) {
+  if (e.button !== 0) return;
+  const grip = e.currentTarget as HTMLElement;
+  grip.setPointerCapture(e.pointerId);
+  const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+  nameDrag = { x: e.clientX, w: grip.parentElement!.getBoundingClientRect().width, rem, moved: false };
+}
+function onGripMove(e: PointerEvent) {
+  if (!nameDrag) return;
+  const dx = e.clientX - nameDrag.x;
+  if (!nameDrag.moved && Math.abs(dx) < 3) return;   // 點兩下時的手震不算拖曳
+  nameDrag.moved = true;
+  nameW.value = clampNameW((nameDrag.w + dx) / nameDrag.rem);
+}
+function onGripUp() {
+  if (nameDrag?.moved) saveNameW();
+  nameDrag = null;
+}
+function resetNameW() {
+  nameW.value = null;
+  saveNameW();
+}
+const GRIP_TIP = "拖曳調整姓名欄寬度，點兩下恢復預設";
+/** 欄位縮窄時看不到的旗標與提醒，滑過姓名可看全文 */
+const nameTip = (r: RosterEntry) => nameW.value === null ? undefined
+  : [personById(r.personId)?.name, r.flags.active ? rowFlags(r) : "非在職", leaveWarn.value.get(r.personId)?.text].filter(Boolean).join("　");
+
 // 供外部（問題清單）跳到某格
 const gridEl = ref<HTMLElement | null>(null);
 watch([gridEl, () => props.todayDay], ([el, day]) => {
@@ -439,12 +483,14 @@ const statusOf = (id: string, itemId: string) => {
 
 <template>
   <div ref="gridEl" class="h-full overflow-auto select-none" @mouseleave="hoverRow = null" @wheel="onWheel">
-    <table v-if="ed.month.value" class="sched-grid text-xs border-separate border-spacing-0">
+    <table v-if="ed.month.value" class="sched-grid text-xs border-separate border-spacing-0"
+      :class="{ 'name-fixed': nameW !== null }" :style="nameW !== null ? { '--name-w': `${nameW}rem` } : undefined">
       <thead class="sticky top-0 z-20 bg-surface">
         <tr>
-          <th class="sticky left-0 z-30 bg-surface text-left px-2 min-w-[8.5rem]" rowspan="2">
+          <th class="name-col sticky left-0 z-30 bg-surface text-left px-2" rowspan="2">
             {{ layer === "pre" ? "預班層" : "排班層" }}
-            <div v-if="phaseText" class="text-2xs font-normal text-muted whitespace-normal">{{ phaseText }}（灰底）</div>
+            <div v-if="phaseText" class="phase-text text-2xs font-normal text-muted whitespace-normal" :title="nameW !== null ? phaseText : undefined">{{ phaseText }}（灰底）</div>
+            <span class="name-grip" :title="GRIP_TIP" @pointerdown="onGripDown" @pointermove="onGripMove" @pointerup="onGripUp" @pointercancel="onGripUp" @dblclick="resetNameW"></span>
           </th>
           <th v-for="(h, i) in heads" :key="'d' + i" class="w-9 min-w-[2.25rem] font-semibold pt-1"
             :aria-current="i + 1 === todayDay ? 'date' : undefined" :title="i + 1 === todayDay ? '今天' : undefined"
@@ -466,11 +512,12 @@ const statusOf = (id: string, itemId: string) => {
       <tbody>
         <template v-for="r in rows" :key="r.personId">
         <tr v-if="r.personId === firstNew">
-          <td class="sticky left-0 z-10 bg-surface px-2 pt-2 pb-0.5 text-2xs text-accent font-medium border-b border-hairline">新人（獨立排班）</td>
+          <td class="name-col sticky left-0 z-10 bg-surface px-2 pt-2 pb-0.5 text-2xs text-accent font-medium border-b border-hairline">新人（獨立排班）</td>
           <td :colspan="days.length + items.length + 1" class="pt-2 pb-0.5 text-2xs text-muted border-b border-hairline">獨立排班期間不計入人力、可休、配額，也不套用檢核規則；指定日期的隔天起併入正式人力</td>
         </tr>
         <tr :class="[hoverRow === r.personId ? 'row-hover' : '', r.flags.active ? '' : 'opacity-40']">
-          <td class="sticky left-0 z-10 bg-surface px-2 py-0.5 whitespace-nowrap border-b border-hairline">
+          <td class="name-col sticky left-0 z-10 bg-surface px-2 py-0.5 whitespace-nowrap border-b border-hairline" :title="nameTip(r)">
+            <span class="name-grip" :title="GRIP_TIP" @pointerdown="onGripDown" @pointermove="onGripMove" @pointerup="onGripUp" @pointercancel="onGripUp" @dblclick="resetNameW"></span>
             <span class="font-medium text-fg">{{ personById(r.personId)?.name }}</span>
             <span class="ml-1 text-2xs text-muted">{{ r.flags.active ? rowFlags(r) : "非在職" }}</span>
             <span v-if="leaveWarn.get(r.personId)" class="ml-1 text-2xs" :class="leaveWarn.get(r.personId)!.negative ? 'text-danger' : 'text-warning'"
@@ -506,7 +553,7 @@ const statusOf = (id: string, itemId: string) => {
       </tbody>
       <tfoot class="sticky bottom-0 z-20 bg-surface">
         <tr>
-          <td class="sticky left-0 z-30 bg-surface px-2 text-muted border-t border-hairline">可休</td>
+          <td class="name-col sticky left-0 z-30 bg-surface px-2 text-muted border-t border-hairline">可休</td>
           <td v-for="d in days" :key="d" class="text-center tabular-nums border-t border-hairline group relative"
             :class="[ed.month.value.staffing.dayAdjust[d] ? 'text-accent font-semibold' : 'text-fg-secondary', phaseCls(d)]"
             :title="ed.month.value.staffing.dayAdjust[d] ? `已微調 ${ed.month.value.staffing.dayAdjust[d]}` : '滑到此處可 ±1 微調'">
@@ -518,12 +565,12 @@ const statusOf = (id: string, itemId: string) => {
           </td>
         </tr>
         <tr>
-          <td class="sticky left-0 z-30 bg-surface px-2 text-muted">已休</td>
+          <td class="name-col sticky left-0 z-30 bg-surface px-2 text-muted">已休</td>
           <td v-for="d in days" :key="d" class="text-center tabular-nums"
             :class="[dstats[d - 1].off > (quota?.offSlots[d - 1] ?? 0) ? 'text-danger font-semibold' : 'text-fg-secondary', phaseCls(d)]">{{ dstats[d - 1].off }}</td>
         </tr>
         <tr v-for="k in (layer === 'sched' ? (['D', 'N', 'S1'] as const) : [])" :key="k">
-          <td class="sticky left-0 z-30 bg-surface px-2 text-muted">{{ k }}</td>
+          <td class="name-col sticky left-0 z-30 bg-surface px-2 text-muted">{{ k }}</td>
           <td v-for="d in days" :key="d" class="text-center tabular-nums"
             :class="[layer === 'sched' && dstats[d - 1][k] !== needs[d - 1]?.[k] ? 'text-danger font-semibold' : 'text-fg-secondary', phaseCls(d)]"
             :title="`需 ${needs[d - 1]?.[k]}`">{{ dstats[d - 1][k] }}</td>
@@ -574,6 +621,12 @@ const statusOf = (id: string, itemId: string) => {
 </template>
 
 <style scoped>
+.sched-grid th.name-col { min-width: 8.5rem; }
+.sched-grid.name-fixed .name-col { width: var(--name-w); min-width: var(--name-w); max-width: var(--name-w); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sched-grid.name-fixed .phase-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.name-grip { position: absolute; top: 0; right: 0; bottom: 0; width: 7px; cursor: col-resize; touch-action: none; border-right: 2px solid transparent; }
+.name-grip:hover, .name-grip:active { border-right-color: var(--color-accent); }
+th > .name-grip { border-right-color: var(--color-hairline); }
 .sched-grid td.cell { transition: box-shadow 0.08s; }
 .sched-grid td.is-rest:not([style*="background"]) { background: color-mix(in srgb, var(--color-danger) 5%, transparent); }
 .sched-grid td.is-pre span:first-child { color: var(--color-danger) !important; }
