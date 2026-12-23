@@ -367,15 +367,23 @@ function recomputeCny(cny, people, h) {
   return { ...cny, lastD, lastN, log: applyCnySwaps(log, cny.swaps ?? []) };
 }
 function applyCnySwaps(log, swaps) {
+  return replayCnySwaps(log, swaps).log;
+}
+function replayCnySwaps(log, swaps) {
   const out = log.map((e) => ({ date: e.date, D: e.orig?.D !== void 0 ? e.orig.D : e.D, N: e.orig?.N !== void 0 ? e.orig.N : e.N }));
   const byDate = new Map(out.map((e) => [e.date, e]));
+  const applied = /* @__PURE__ */ new Set();
   for (const s of [...swaps].sort((a, b) => a.at.localeCompare(b.at))) {
     const e = byDate.get(s.date);
     if (!e || e[s.code] !== s.from) continue;
-    e.orig = { ...e.orig ?? {}, [s.code]: s.from };
+    applied.add(s.id);
+    const orig = { [s.code]: s.from, ...e.orig ?? {} };
     e[s.code] = s.to;
+    if (orig[s.code] === s.to) delete orig[s.code];
+    if (Object.keys(orig).length) e.orig = orig;
+    else delete e.orig;
   }
-  return out;
+  return { log: out, applied };
 }
 function cnyAssigns(ym, cny) {
   const out = [];
@@ -510,7 +518,14 @@ function computeQuotas(inp) {
         v = order.slice(i + 1).concat(order.slice(0, i)).find((id) => eligible.includes(id)) ?? null;
       }
     }
-    const partial = m.roster.filter((r2) => r2.flags.active && r2.flags.noStaff && r2.newUntil && !it.exclude.some((k) => r2.flags[k])).map((r2) => ({ id: r2.personId, w: itemDays.length ? itemDays.filter((d) => !isNewOn(r2, d)).length / itemDays.length : 0 }));
+    const joined = m.roster.filter((r2) => r2.flags.active && r2.flags.noStaff && r2.newUntil && !it.exclude.some((k) => r2.flags[k]));
+    const fixedJoin = (r2) => it.id === "OFF" && r2.flags.fixedHolidayOff;
+    for (const r2 of joined.filter(fixedJoin)) {
+      const n = itemDays.filter((d) => !isNewOn(r2, d) && isRestDay(m.ym, d, h)).length;
+      quotas[r2.personId][it.id] = n;
+      dividend = Math.max(0, dividend - n);
+    }
+    const partial = joined.filter((r2) => !fixedJoin(r2)).map((r2) => ({ id: r2.personId, w: itemDays.length ? itemDays.filter((d) => !isNewOn(r2, d)).length / itemDays.length : 0 }));
     if (partial.length) {
       const denom = eligible.length + partial.reduce((a, p) => a + p.w, 0);
       const base = dividend;
@@ -786,6 +801,18 @@ function settleDebts(debts, m, items, holidays) {
     if (qty) out.push({ id: newId(), from, to, item, qty, ym: m.ym, settledAt: null, note: "" });
   }
   return out;
+}
+function cnyCellsOf(ym, r) {
+  const date = dateStr(ym, r.day);
+  return [[r.aCode, r.a, r.b], [r.bCode, r.b, r.a]].flatMap(([code, from, to]) => code === "D" || code === "N" ? [{ date, code, from, to }] : []);
+}
+function mirrorSwapsToCny(cny, ym, recs, by, now, note = "") {
+  const byDate = new Map(cny.log.map((e) => [e.date, e]));
+  const cells = recs.flatMap((r) => cnyCellsOf(ym, r)).filter((c) => byDate.get(c.date)?.[c.code] === c.from);
+  if (!cells.length) return null;
+  const group = newId();
+  const swaps = [...cny.swaps ?? [], ...cells.map((c) => ({ id: newId(), group, ...c, at: now, by, ...note ? { note } : {} }))];
+  return { ...cny, swaps, log: applyCnySwaps(cny.log, swaps) };
 }
 const RULE_LABELS = {
   R1: "連續上班超過上限",
@@ -1135,6 +1162,8 @@ function planEmpSwap(s, inp, reqId, actor, now, today) {
     const debts = settleDebts(s.debts, { ...m2, swaps: recs.map((r) => ({ ...r, settled: false })) }, s.quotaItems.filter((i) => i.enabled), s.holidays);
     const detail = days2.map((x) => `${md(ym, x.day)} ${nm(a)} ${x.aCode || "空白"}↔${nm(b)} ${x.bCode || "空白"}`).join("、");
     const patch2 = { ...emptyPatch(), months: [m2], debts };
+    const cny = mirrorSwapsToCny(s.cny, ym, recs, actor, now, inp.note || `員工${KIND_LABELS[kind]}`);
+    if (cny) patch2.cny = cny;
     const after2 = applyToState(s, patch2);
     const chk2 = newIssues(s, after2, ym, a, b);
     patch2.logs.push({ scope: ym, action: "員工換班", detail: `${KIND_LABELS[kind]}：${detail}${inp.note ? `（${inp.note}）` : ""}${chk2.soft.length ? `；注意：${chk2.soft.join("；")}` : ""}`, actor });
@@ -1304,6 +1333,7 @@ export {
   describeReq,
   docsOfPatch,
   gridCtxOf,
+  newIssues,
   opAcceptSwap,
   opCloseSwap,
   opRequestSwap,

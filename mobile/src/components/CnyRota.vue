@@ -4,7 +4,7 @@ import { catActive, pack, fx } from '../themes/registry'
 import { sched, doc } from '../lib/sched'
 import { saveCny } from '../lib/schedOps'
 import { toast } from '../lib/ui'
-import { parseCnyOrderText, addCnyNewcomer, nextCnyYear, addCnySwap, removeCnySwap, cnySwapActive, cnySwapNotices, type CnySwapCell } from '@shared/sched/cnyOrder'
+import { parseCnyOrderText, addCnyNewcomer, nextCnyYear, addCnySwap, removeCnySwap, cnyDiff, cnySwapActive, cnySwapNotices, type CnySwapCell } from '@shared/sched/cnyOrder'
 import { notice } from '@shared/sched/ops'
 import { addDays, dowOfDate, isCnyNormal, ymOfDate, cnyDutyRanges } from '@shared/sched/calendar'
 import { cnyDayLabel } from '@shared/sched/holidayLabel'
@@ -92,11 +92,12 @@ const outside = computed(() => {
 })
 /** 受影響的第一個月：今天之後最近一次春節所在月份 */
 const fromYm = () => { const r = ranges.value.find(x => x.to >= todayStr); return r ? ymOfDate(r.from) : null }
-async function save(next: CnyDoc | null, reason: string, from = fromYm(), h?: HolidayDoc, notices: NoticeItem[] = []) {
+async function save(next: CnyDoc | null, reason: string, from = fromYm(), h?: HolidayDoc, notices: NoticeItem[] = [], swap?: 'do' | 'undo') {
   busy.value = true
   try {
-    const r = await saveCny(next, reason, from, h, notices)
-    toast(r.notices ? `已更新並重算預填，覆蓋 ${r.notices} 筆預班（已通知）` : '已更新並重算預填')
+    const cells = swap && next ? cnyDiff(cny.value.log, next.log) : []
+    const r = await saveCny(next, reason, from, h, notices, swap ? { cells, undo: swap === 'undo' } : undefined)
+    toast([r.notices ? `已更新並重算預填，覆蓋 ${r.notices} 筆預班（已通知）` : '已更新並重算預填', ...r.messages].join('，'))
     return true
   } catch (e) {
     toast(`更新失敗：${(e as Error).message}`)
@@ -164,7 +165,7 @@ async function confirmSwap() {
   const notices = cnySwapNotices(cells, nm).map(n => notice(n.personId, n.text, now))
   const what = cells.map(c => `${md(c.date)} ${c.code} ${nm(c.from)}→${nm(c.to)}`).join('、')
   const from = [...cells.map(c => ymOfDate(c.date))].sort()[0]
-  if (await save(next, `過年${swapMode.value === 'swap' ? '互換' : '換人'}：${what}（手機）`, from, undefined, notices)) pick.value = null
+  if (await save(next, `過年${swapMode.value === 'swap' ? '互換' : '換人'}：${what}（手機）`, from, undefined, notices, 'do')) pick.value = null
 }
 /** 今年的換班（同 group 合併一列） */
 const yearSwaps = computed(() => {
@@ -181,7 +182,7 @@ async function cancelSwap(g: { group: string; text: string; from: string }) {
   const xs = (cny.value.swaps ?? []).filter(x => x.group === g.group)
   const now = new Date().toISOString()
   const notices = xs.flatMap(x => [notice(x.to, `過年 ${md(x.date)} 的 ${x.code} 已取消由你上`, now), notice(x.from, `過年 ${md(x.date)} 的 ${x.code} 還給你上`, now)])
-  await save(removeCnySwap(cny.value, g.group), `取消過年換班：${g.text}（手機）`, g.from, undefined, notices)
+  await save(removeCnySwap(cny.value, g.group), `取消過年換班：${g.text}（手機）`, g.from, undefined, notices, 'undo')
 }
 </script>
 
@@ -310,7 +311,7 @@ async function cancelSwap(g: { group: string; text: string; from: string }) {
           <span v-if="!backOptions.length" class="text-xs text-danger">對方今年沒有過年班，只能用「給別人上」</span>
         </label>
         <input v-model="swapNote" placeholder="備註（選填）" class="w-full h-10 px-3 rounded-xl bg-sunken border border-hairline text-base" />
-        <p class="text-xs text-muted">輪序本身不變，明年照原本的順序接。雙方會收到通知。</p>
+        <p class="text-xs text-muted">輪序本身不變，明年照原本的順序接。已發布的班表會一起改，雙方會收到通知。</p>
         <div class="flex gap-2">
           <button class="flex-1 h-10 rounded-xl border border-hairline font-bold" :disabled="busy" @click="pick = null">取消</button>
           <button class="flex-1 h-10 rounded-xl bg-accent text-white font-bold flex items-center justify-center gap-2"

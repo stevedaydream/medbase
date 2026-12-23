@@ -2,7 +2,7 @@ import { gas } from './api'
 import { sched, doc, writeLocalDoc, syncSchedDocs, isStaff, setActiveGroup } from './sched'
 import {
   opStartMonth, opPublish, opRevert, opCreateSwap, opDeleteSwap, opSettleDebt, opEditCells, lockDecision,
-  opAddPrefillSwap, opRemovePrefillSwap, opReopen, reopenLoss as sharedReopenLoss, opEnsureMonths, withStaleEsts, isEmptyPatch, opRecompute,
+  opAddPrefillSwap, opRemovePrefillSwap, opReopen, reopenLoss as sharedReopenLoss, opEnsureMonths, withStaleEsts, isEmptyPatch, opRecompute, cnyByNotice,
   type OpsState, type OpPatch, type CellEdit,
 } from '@shared/sched/ops'
 import {
@@ -10,6 +10,8 @@ import {
   type MonthDoc, type PrebookDoc, type EstDoc, type LockInfo, type NoticeItem, type LogDoc, type CnyDoc, type HolidayDoc,
 } from '@shared/sched/types'
 import { stripSharedRota } from '@shared/sched/groups'
+import { syncCnyCells } from '@shared/sched/cnySync'
+import type { CnySwapCell } from '@shared/sched/cnyOrder'
 
 /**
  * 排班者手機的流程操作（ADR-015）：以共用 ops 產生變更，寫進本機文件（dirty）後同步 SchDocs。
@@ -124,14 +126,17 @@ export async function editCells(ym: string, layer: 'pre' | 'sched', edits: CellE
   return n
 }
 
+/** 換到春節 D／N 時輪值表一起換；非 super 不能寫輪值表，改通知 super */
+const swapPatch = (p: OpPatch) => sched.me?.role === 'super' ? p : cnyByNotice(snapshot(), p, now())
+
 export async function createSwap(ym: string, day: number, a: string, b: string, note: string): Promise<void> {
-  await applyPatch(opCreateSwap(snapshot(), ym, day, a, b, note, actor(), now()))
+  await applyPatch(swapPatch(opCreateSwap(snapshot(), ym, day, a, b, note, actor(), now())))
   await syncSchedDocs()
   if (doc<MonthDoc>(`month:${ym}`)?.status === 'published') await publishSheet(ym)
 }
 
 export async function deleteSwap(ym: string, id: string): Promise<void> {
-  await applyPatch(opDeleteSwap(snapshot(), ym, id, actor()))
+  await applyPatch(swapPatch(opDeleteSwap(snapshot(), ym, id, actor())))
   await syncSchedDocs()
   if (doc<MonthDoc>(`month:${ym}`)?.status === 'published') await publishSheet(ym)
 }
@@ -184,9 +189,11 @@ export async function autoEnsureMonths(): Promise<void> {
 
 /**
  * 春節輪序（super，全院共用）：存回 cny 後，逐一切到每個群組重算預填（同桌機「月份與輪值」改輪序），最後切回原群組。
+ * swap：換班或取消換班時換了人的格子，已發布的班表一起改並重新推送。
  * fromYm：受影響的第一個月（下一次春節所在月份）；早於各群組第一個開放月份時從開放月份算起
  */
-export async function saveCny(next: CnyDoc | null, reason: string, fromYm: string | null, holidays?: HolidayDoc, extraNotices: NoticeItem[] = []): Promise<{ notices: number }> {
+export async function saveCny(next: CnyDoc | null, reason: string, fromYm: string | null, holidays?: HolidayDoc, extraNotices: NoticeItem[] = [],
+  swap?: { cells: CnySwapCell[]; undo: boolean }): Promise<{ notices: number; messages: string[] }> {
   requireOnline()
   if (sched.me?.role !== 'super') throw new Error('只有 super 可以修改春節輪序')
   if (next) await writeLocalDoc('cny', next)
@@ -196,9 +203,22 @@ export async function saveCny(next: CnyDoc | null, reason: string, fromYm: strin
   const home = sched.group
   const groups = sched.groups.length ? sched.groups.map(g => g.id) : [home]
   let notices = 0
+  const messages: string[] = []
   try {
     for (const g of [home, ...groups.filter(x => x !== home)]) {
       await setActiveGroup(g)
+      if (swap) {
+        const q = syncCnyCells(snapshot(), swap.cells, swap.undo, actor(), now())
+        messages.push(...q.warnings)
+        if (!isEmptyPatch(q)) {
+          await applyPatch(q)
+          await syncSchedDocs()
+          for (const m of q.months) {
+            messages.push(`已同步 ${m.ym} 班表`)
+            if (!await publishSheet(m.ym)) messages.push(`${m.ym} 班表未推送到手機`)
+          }
+        }
+      }
       const s = snapshot()
       const open = Object.keys(s.months).sort().find(ym => s.months[ym].status === 'open') ?? null
       const from = [fromYm, open].filter((x): x is string => !!x).sort().pop()
@@ -212,6 +232,6 @@ export async function saveCny(next: CnyDoc | null, reason: string, fromYm: strin
   } finally {
     await setActiveGroup(home)
   }
-  return { notices }
+  return { notices, messages: [...new Set(messages)] }
 }
 

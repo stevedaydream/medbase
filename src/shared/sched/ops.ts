@@ -10,6 +10,7 @@ import { nextYm, prevYm, toYm, ymParts, daysIn, dayTypeOf, dateStr, isRegularWee
 import { recomputeFrom, startScheduling, cellFnOf, newMonthFrom, type SchedSnapshot, type Notice } from "./engine/prefill";
 import { computeQuotas } from "./engine/quota";
 import { settleDebts } from "./engine/swaps";
+import { mirrorSwapsToCny, unmirrorSwapsFromCny, cnyDiff } from "./cnyOrder";
 
 export interface OpsState extends SchedSnapshot {
   rules: RuleParams;
@@ -355,7 +356,8 @@ export function opFirstMonth(s: OpsState, personIds: string[], today: Date, acto
 export const isEmptyPatch = (p: OpPatch) =>
   !p.months.length && !p.prebooks.length && !p.notices.length && !p.logs.length && !p.ests.length && !p.duty84 && !p.cny && !p.debts;
 
-export function opCreateSwap(s: OpsState, ym: string, day: number, a: string, b: string, note: string, actor: string, now: string): OpPatch {
+/** 同日對調；換到春節輪值的 D／N 時輪值表一起換。req：同一次操作的多天，刪除時一起還原 */
+export function opCreateSwap(s: OpsState, ym: string, day: number, a: string, b: string, note: string, actor: string, now: string, req?: string): OpPatch {
   const m = clone(s.months[ym]);
   const nd = daysIn(ym);
   m.schedule[a] ??= Array(nd).fill("");
@@ -363,10 +365,12 @@ export function opCreateSwap(s: OpsState, ym: string, day: number, a: string, b:
   const aCode = m.schedule[a][day - 1] ?? "", bCode = m.schedule[b][day - 1] ?? "";
   m.schedule[a][day - 1] = bCode;
   m.schedule[b][day - 1] = aCode;
-  const rec = { id: newId(), day, a, b, aCode, bCode, at: now, by: actor, note, settled: m.status === "published" };
+  const rec = { id: newId(), day, a, b, aCode, bCode, at: now, by: actor, note, settled: m.status === "published", ...(req ? { req } : {}) };
   (m.swaps ??= []).push(rec);
   const nm = nameFn(s.people);
   const p: OpPatch = { ...emptyPatch(), months: [m] };
+  const cny = mirrorSwapsToCny(s.cny, ym, [rec], actor, now, note);
+  if (cny) p.cny = cny;
   // 發布後的換班不會再經過發布結算，當下就結算欠班
   if (rec.settled) p.debts = settleDebts(s.debts, { ...m, swaps: [{ ...rec, settled: false }] }, s.quotaItems.filter(i => i.enabled), s.holidays);
   p.logs.push({ scope: ym, action: "換班", detail: `${nm(a)} ${md(ym, day)} ${aCode || "空白"} ↔ ${nm(b)} ${bCode || "空白"}${note ? `（${note}）` : ""}`, actor });
@@ -383,15 +387,19 @@ export function opDeleteSwap(s: OpsState, ym: string, id: string, actor: string)
   if (!m || !sw) return emptyPatch();
   // 員工換班：同一張申請一起還原
   const gone = sw.req ? m.swaps!.filter(x => x.req === sw.req) : [sw];
+  const undone: typeof gone = [];
   for (const g of gone) {
     if ((m.schedule[g.a]?.[g.day - 1] ?? "") === g.bCode && (m.schedule[g.b]?.[g.day - 1] ?? "") === g.aCode) {
       m.schedule[g.a][g.day - 1] = g.aCode;
       m.schedule[g.b][g.day - 1] = g.bCode;
+      undone.push(g);
     }
   }
   m.swaps = m.swaps!.filter(x => !gone.includes(x));
   const nm = nameFn(s.people);
   const p: OpPatch = { ...emptyPatch(), months: [m], logs: [{ scope: ym, action: "刪除換班", detail: `${nm(sw.a)} ↔ ${nm(sw.b)} ${gone.map(g => md(ym, g.day)).join("、")}`, actor }] };
+  const cny = unmirrorSwapsFromCny(s.cny, ym, undone);
+  if (cny) p.cny = cny;
   // 已結算欠班的換班（發布後）：反向結算抵銷
   const back = gone.filter(g => g.settled).map(g => ({ ...g, aCode: g.bCode, bCode: g.aCode, settled: false }));
   if (back.length) p.debts = settleDebts(s.debts, { ...m, swaps: back }, s.quotaItems.filter(i => i.enabled), s.holidays);
@@ -428,6 +436,17 @@ export function lockDecision(cur: LockInfo | null, machine: string, nowMs: numbe
   if (!cur || cur.machine === machine) return { ok: true, takeover: false, stale: false };
   const stale = nowMs - new Date(cur.at).getTime() > LOCK_STALE_HOURS * 3600_000;
   return { ok: stale || force, takeover: stale || force, stale };
+}
+
+/** 春節輪值表只有 super 能寫：非 super 換班時班表照換，輪值表改由通知請 super 更新 */
+export function cnyByNotice(s: OpsState, p: OpPatch, now: string): OpPatch {
+  if (!p.cny) return p;
+  const nm = nameFn(s.people);
+  const text = cnyDiff(s.cny.log, p.cny.log).map(c => `${c.date.slice(5).replace("-", "/")} ${c.code} ${nm(c.from)} → ${nm(c.to)}`).join("、");
+  const { cny: _c, ...rest } = p;
+  if (!text) return rest;
+  const supers = s.people.filter(x => x.active && x.role === "super");
+  return { ...rest, notices: [...p.notices, ...supers.map(x => notice(x.id, `班表已換班：${text}，請到過年輪值表同步更新`, now))] };
 }
 
 /** 配額目標（已發布用定案值）；換班不改配額，只在發布時記欠班 */

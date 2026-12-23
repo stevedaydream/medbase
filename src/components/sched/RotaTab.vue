@@ -9,6 +9,7 @@ import type { Duty84Entry, CnyDoc, CnySwap, NoticeItem } from "@/shared/sched/ty
 import { cnyOrderIds } from "@/shared/sched/engine/rotation";
 import { parseCnyOrderText, addCnyNewcomer, moveCny, removeCny as removeFromCny, nextCnyYear, addCnySwap, removeCnySwap, cnySwapActive, cnySwapNotices, type CnySwapCell } from "@/shared/sched/cnyOrder";
 import { notice } from "@/shared/sched/ops";
+import { syncCnyToSchedule } from "@/composables/useSchedFlow";
 import {
   planHolidayImport, applyHolidayImport, earliestDate, TW_CALENDAR_URL, HOSPITAL_LEAVE_URL, type HolidayImportPlan, type TwCalDay,
 } from "@/shared/sched/holidayImport";
@@ -65,7 +66,7 @@ const name = (id: string | null | undefined) => personById(id)?.name ?? "—";
 const wd = (date: string) => WEEKDAY_LABEL[dowOfDate(date)];
 
 /** shared：改的是全院共用資料（假日、春節、8-4），一併重算其他群組 */
-async function run(fromYm: string | null, reason: string, shared = true) {
+async function run(fromYm: string | null, reason: string, shared = true, after?: () => Promise<string[]>) {
   busy.value = true;
   try {
     await appendLog("global", "輪值設定", reason, actorName());
@@ -73,6 +74,7 @@ async function run(fromYm: string | null, reason: string, shared = true) {
     const parts = ["已重新計算預填"];
     if (r.notices) parts.push(`覆蓋 ${r.notices} 筆預班（已寫入通知）`);
     if (r.warnings.length) parts.push(`${r.warnings.length} 則提示`);
+    if (after) parts.push(...await after());
     emit("toast", parts.join("，"));
   } catch (e) {
     emit("toast", `重算失敗：${(e as Error).message}`);
@@ -266,12 +268,14 @@ const cnyOutside = computed(() => {
 });
 const newcomerYear = ref(nextCnyYear(store.holidays.cny, new Date().toISOString().slice(0, 10)));
 const joinOf = (id: string) => store.cny.join?.[id];
-async function saveCny(next: CnyDoc, reason: string, fromYm?: string, notices: NoticeItem[] = []) {
+/** swap：換班或取消換班，已發布的班表一起改 */
+async function saveCny(next: CnyDoc, reason: string, fromYm?: string, notices: NoticeItem[] = [], swap?: "do" | "undo") {
+  const before = store.cny.log;
   store.cny = next;
   await saveGlobal("cny");
   if (notices.length) { store.notices.push(...notices); await saveGlobal("notices"); }
   const first = cnyDutyRanges(store.holidays).find(r => r.to >= new Date().toISOString().slice(0, 10));
-  await run(fromYm ?? (first ? ymOfDate(first.from) : null), reason);
+  await run(fromYm ?? (first ? ymOfDate(first.from) : null), reason, true, swap ? () => syncCnyToSchedule(before, swap === "undo") : undefined);
 }
 
 // ── 春節換班（super）：點表上的 D／N ──
@@ -308,7 +312,7 @@ async function confirmCnySwap() {
   const notices = cnySwapNotices(cells, id => name(id)).map(n => notice(n.personId, n.text, now));
   const what = cells.map(c => `${md(c.date)} ${c.code} ${name(c.from)}→${name(c.to)}`).join("、");
   cnyPick.value = null;
-  await saveCny(next, `春節${cells.length > 1 ? "互換" : "換人"}：${what}`, cells.map(c => ymOfDate(c.date)).sort()[0], notices);
+  await saveCny(next, `春節${cells.length > 1 ? "互換" : "換人"}：${what}`, cells.map(c => ymOfDate(c.date)).sort()[0], notices, "do");
 }
 const cnySwapGroups = computed(() => {
   const groups = new Map<string, CnySwap[]>();
@@ -323,7 +327,7 @@ async function cancelCnySwap(g: { group: string; text: string; from: string; xs:
   if (!confirm(`取消這筆換班，還給原本的人？\n${g.text}`)) return;
   const now = new Date().toISOString();
   const notices = g.xs.flatMap(x => [notice(x.to, `過年 ${md(x.date)} 的 ${x.code} 已取消由你上`, now), notice(x.from, `過年 ${md(x.date)} 的 ${x.code} 還給你上`, now)]);
-  await saveCny(removeCnySwap(store.cny, g.group), `取消春節換班：${g.text}`, g.from, notices);
+  await saveCny(removeCnySwap(store.cny, g.group), `取消春節換班：${g.text}`, g.from, notices, "undo");
 }
 /** 關病房：放假前幾天開始春節輪值（整段提前） */
 const closeDays = ref(store.holidays.cnyCloseDays ?? 0);
@@ -604,7 +608,7 @@ async function clearJoin(id: string) {
           </tr>
         </tbody>
       </table>
-      <p v-if="isSuper && cnyDays.length && !cnyPick" class="text-muted">點 D／N 的名字可以換給別人上或互換（輪序本身不變，雙方會收到通知）。</p>
+      <p v-if="isSuper && cnyDays.length && !cnyPick" class="text-muted">點 D／N 的名字可以換給別人上或互換（輪序本身不變，雙方會收到通知；已發布的班表會一起改）。</p>
       <div v-if="cnyPick" class="border border-accent rounded p-3 space-y-2 max-w-2xl">
         <div class="font-semibold">{{ cnyPick.date }}（{{ wd(cnyPick.date) }}）{{ cnyPick.code }}：{{ name(cnyPick.from) }}</div>
         <div class="flex items-center gap-3">

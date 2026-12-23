@@ -2,19 +2,20 @@
  * 月份流程（schedular.md §7、§9）：排班鎖、發布、退回、發布後修改、換班、欠班。
  */
 import {
-  useSchedStore, saveLock, saveGlobal, appendLog, actorName, personById, startMonth, snapshot, applyPatch, saveSnap,
+  useSchedStore, saveLock, saveGlobal, appendLog, actorName, personById, startMonth, snapshot, applyPatch, saveSnap, applyCnyToMonths,
 } from "@/composables/useSchedStore";
 import { pickSnapSlot, makeSnapshot } from "@/shared/sched/snapshots";
 import {
   opPublish, opRevert, opCreateSwap, opDeleteSwap, opSettleDebt, revertDeadline as sharedDeadline,
   opAddPrefillSwap, opRemovePrefillSwap, opReopen, reopenLoss as sharedReopenLoss,
-  lockDecision, monthTargets as sharedTargets, publishRows,
+  lockDecision, monthTargets as sharedTargets, publishRows, cnyByNotice, type OpPatch,
 } from "@/shared/sched/ops";
+import { cnyDiff } from "@/shared/sched/cnyOrder";
 import { useSchedSession, getMachineId } from "@/composables/useSchedSession";
 import { syncSched, pushScheduleSheet, gasUrl } from "@/composables/useSchedSync";
 import { computeQuotas } from "@/shared/sched/engine/quota";
 import { cellFnOf } from "@/shared/sched/engine/prefill";
-import type { LockInfo, MonthDoc, SnapshotDoc } from "@/shared/sched/types";
+import type { CnyDoc, LockInfo, MonthDoc, SnapshotDoc } from "@/shared/sched/types";
 import { personStats, dayStats } from "@/shared/sched/engine/validate";
 import { buildAppWorkbook, buildPositionalWorkbook, type ExportCtx } from "@/utils/sched/excelExport";
 import * as XLSX from "xlsx";
@@ -150,14 +151,29 @@ export async function republish(ym: string): Promise<boolean> {
 }
 
 // ── 換班 ─────────────────────────────────────────────────────────────
+/** 換到春節 D／N 時輪值表一起換；非 super 不能寫輪值表，改通知 super */
+const swapPatch = (p: OpPatch) => useSchedSession().role === "super" ? p : cnyByNotice(snapshot(), p, new Date().toISOString());
+
+/** 春節輪值換人／取消後，同步到已發布的班表並重新推送手機；回傳要顯示的訊息 */
+export async function syncCnyToSchedule(before: CnyDoc["log"], undo: boolean): Promise<string[]> {
+  const store = useSchedStore();
+  const { months, warnings } = await applyCnyToMonths(cnyDiff(before, store.cny.log), undo);
+  const out = months.map(x => `已同步 ${x.month.ym} 班表`);
+  for (const x of months) {
+    const ok = await pushScheduleSheet(x.group, x.month.ym, publishRows(x.month, store.people)).catch(() => false);
+    if (!ok) out.push(`${x.month.ym} 班表未推送到手機，請到班表頁按「推送到手機」`);
+  }
+  return [...new Set(out), ...warnings];
+}
+
 export async function createSwap(ym: string, day: number, a: string, b: string, note: string): Promise<void> {
   if (!useSchedStore().months[ym]) return;
-  await applyPatch(opCreateSwap(snapshot(), ym, day, a, b, note, actorName(), new Date().toISOString()));
+  await applyPatch(swapPatch(opCreateSwap(snapshot(), ym, day, a, b, note, actorName(), new Date().toISOString())));
   if (useSchedStore().months[ym].status === "published") await republish(ym);
 }
 
 export async function deleteSwap(ym: string, id: string): Promise<void> {
-  await applyPatch(opDeleteSwap(snapshot(), ym, id, actorName()));
+  await applyPatch(swapPatch(opDeleteSwap(snapshot(), ym, id, actorName())));
   if (useSchedStore().months[ym]?.status === "published") await republish(ym);
 }
 

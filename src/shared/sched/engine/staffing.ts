@@ -24,6 +24,30 @@ export function needOf(m: MonthDoc, day: number, h: HolidayDoc, cnyLog?: CnyDoc[
   return (range?.table ?? m.staffing.base)[dt];
 }
 
+/**
+ * 月中人力改變（新人併入、人力區段）：每天的階段，0＝月初，之後每遇到新的組合加一。
+ * 畫面用不同深淺的灰底標示；單日微調不算。
+ */
+export function staffPhases(m: MonthDoc): { level: number; count: number }[] {
+  const seen: string[] = [];
+  return Array.from({ length: daysIn(m.ym) }, (_, i) => {
+    const day = i + 1, count = staffIds(m, day).length;
+    const range = [...m.staffing.ranges].reverse().find(r => day >= r.from && day <= r.to);
+    const key = `${count}|${JSON.stringify(range?.table ?? m.staffing.base)}`;
+    if (!seen.includes(key)) seen.push(key);
+    return { level: seen.indexOf(key), count };
+  });
+}
+
+/** 人力改變的說明，例：「15 日起人力 9 → 10 人」；整月不變時為空 */
+export function staffPhaseText(phases: { level: number; count: number }[]): string {
+  return phases.flatMap((p, i) => {
+    const prev = phases[i - 1];
+    if (!prev || prev.level === p.level) return [];
+    return [prev.count !== p.count ? `${i + 1} 日起人力 ${prev.count} → ${p.count} 人` : `${i + 1} 日起每日人力需求改變`];
+  }).join("、");
+}
+
 /** 某日參與人力計算的人：在職、非支援、不在新人獨立排班期間 */
 export function staffIds(m: MonthDoc, day: number): string[] {
   return m.roster.filter(r => r.flags.active && !r.flags.support && !isNewOn(r, day)).map(r => r.personId);

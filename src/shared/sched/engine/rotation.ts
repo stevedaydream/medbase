@@ -252,15 +252,25 @@ export function recomputeCny(cny: CnyDoc, people: Person[], h: HolidayDoc): CnyD
 
 /** 套用春節換班：那格目前仍是 from 才換成 to（輪序變動後對不上的換班自動失效），orig 記原本的人 */
 export function applyCnySwaps(log: CnyDoc["log"], swaps: CnySwap[]): CnyDoc["log"] {
+  return replayCnySwaps(log, swaps).log;
+}
+
+/** 從輪序原本的人開始依時間逐筆套用（同一格可連續換手），applied＝有套用到的換班 id */
+export function replayCnySwaps(log: CnyDoc["log"], swaps: CnySwap[]): { log: CnyDoc["log"]; applied: Set<string> } {
   const out = log.map(e => ({ date: e.date, D: e.orig?.D !== undefined ? e.orig.D : e.D, N: e.orig?.N !== undefined ? e.orig.N : e.N } as CnyDoc["log"][number]));
   const byDate = new Map(out.map(e => [e.date, e]));
+  const applied = new Set<string>();
   for (const s of [...swaps].sort((a, b) => a.at.localeCompare(b.at))) {
     const e = byDate.get(s.date);
     if (!e || e[s.code] !== s.from) continue;
-    e.orig = { ...(e.orig ?? {}), [s.code]: s.from };
+    applied.add(s.id);
+    // 連續換手（甲→乙→丙）時 orig 仍是最初輪到的人；換回原本的人就不算換班
+    const orig = { [s.code]: s.from, ...(e.orig ?? {}) };
     e[s.code] = s.to;
+    if (orig[s.code] === s.to) delete orig[s.code];
+    if (Object.keys(orig).length) e.orig = orig; else delete e.orig;
   }
-  return out;
+  return { log: out, applied };
 }
 
 export function cnyAssigns(ym: string, cny: CnyDoc): Assign[] {

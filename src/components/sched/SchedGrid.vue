@@ -6,7 +6,7 @@ import { useGridEditor, type Layer, type CellRef, type EditReason } from "@/comp
 import { useSchedSession } from "@/composables/useSchedSession";
 import { computeQuotas } from "@/shared/sched/engine/quota";
 import { cellFnOf } from "@/shared/sched/engine/prefill";
-import { needOf } from "@/shared/sched/engine/staffing";
+import { needOf, staffPhases, staffPhaseText } from "@/shared/sched/engine/staffing";
 import { validate, personStats, dayStats, shiftMap, type Issue, type GridCtx } from "@/shared/sched/engine/validate";
 import { daysIn, dayTypeOf, dowOf, dateStr, WEEKDAY_LABEL, prevYm } from "@/shared/sched/calendar";
 import { useUiSettings } from "@/stores/uiSettings";
@@ -143,6 +143,10 @@ function dayHead(d: number) {
   return { dow: WEEKDAY_LABEL[dowOf(props.ym, d)], rest: dt !== "weekday", tag: tags.join(" ") };
 }
 const heads = computed(() => days.value.map(dayHead));
+/** 月中人力改變（新人併入、人力區段）：改變後的日子用灰底區分，再變一次就再深一階 */
+const phases = computed(() => ed.month.value ? staffPhases(ed.month.value) : []);
+const phaseText = computed(() => staffPhaseText(phases.value));
+const phaseCls = (d: number) => { const n = phases.value[d - 1]?.level ?? 0; return n ? `phase phase-${Math.min(n, 3)}` : ""; };
 
 // ── 格子樣式 ─────────────────────────────────────────────────
 function display(id: string, d: number): string {
@@ -440,19 +444,21 @@ const statusOf = (id: string, itemId: string) => {
         <tr>
           <th class="sticky left-0 z-30 bg-surface text-left px-2 min-w-[8.5rem]" rowspan="2">
             {{ layer === "pre" ? "預班層" : "排班層" }}
+            <div v-if="phaseText" class="text-2xs font-normal text-muted whitespace-normal">{{ phaseText }}（灰底）</div>
           </th>
           <th v-for="(h, i) in heads" :key="'d' + i" class="w-9 min-w-[2.25rem] font-semibold pt-1"
             :aria-current="i + 1 === todayDay ? 'date' : undefined" :title="i + 1 === todayDay ? '今天' : undefined"
             :class="[
               i + 1 === todayDay ? 'bg-accent/20 text-accent' : h.rest ? 'text-danger' : 'text-fg-secondary',
               dayIssue.has(i + 1) ? (i + 1 === todayDay ? 'underline decoration-danger' : 'bg-danger/10') : '',
+              phaseCls(i + 1),
             ]">{{ i + 1 }}</th>
           <th v-for="it in items" :key="it.id" rowspan="2" class="px-1.5 text-muted font-medium whitespace-nowrap">{{ it.name }}</th>
           <th rowspan="2" class="px-1.5 text-muted font-medium">總時</th>
         </tr>
         <tr>
           <th v-for="(h, i) in heads" :key="'w' + i" class="font-normal pb-1 border-b border-hairline leading-tight"
-            :class="[h.rest ? 'text-danger' : 'text-muted', i + 1 === todayDay ? 'bg-accent/20' : '']">
+            :class="[h.rest ? 'text-danger' : 'text-muted', i + 1 === todayDay ? 'bg-accent/20' : '', phaseCls(i + 1)]">
             {{ h.dow }}<div class="text-2xs text-accent h-3 overflow-hidden">{{ h.tag }}</div>
           </th>
         </tr>
@@ -478,7 +484,7 @@ const statusOf = (id: string, itemId: string) => {
               origin(r.personId, d) === 'pre' ? 'is-pre' : '',
               origin(r.personId, d) === 'sys' ? 'is-sys' : '',
               heads[d - 1].rest ? 'is-rest' : '',
-              isNewOn(r, d) ? 'is-new' : '',
+              isNewOn(r, d) ? 'is-new' : phaseCls(d),
             ]"
             :style="cellStyle(r.personId, d)"
             :title="issueAt.get(`${r.personId}|${d}`)?.map(i => i.message).join('\n')"
@@ -502,7 +508,7 @@ const statusOf = (id: string, itemId: string) => {
         <tr>
           <td class="sticky left-0 z-30 bg-surface px-2 text-muted border-t border-hairline">可休</td>
           <td v-for="d in days" :key="d" class="text-center tabular-nums border-t border-hairline group relative"
-            :class="ed.month.value.staffing.dayAdjust[d] ? 'text-accent font-semibold' : 'text-fg-secondary'"
+            :class="[ed.month.value.staffing.dayAdjust[d] ? 'text-accent font-semibold' : 'text-fg-secondary', phaseCls(d)]"
             :title="ed.month.value.staffing.dayAdjust[d] ? `已微調 ${ed.month.value.staffing.dayAdjust[d]}` : '滑到此處可 ±1 微調'">
             {{ quota?.offSlots[d - 1] }}
             <span v-if="ed.month.value.status !== 'published'" class="absolute inset-x-0 -top-3 hidden group-hover:flex justify-center gap-0.5">
@@ -514,12 +520,12 @@ const statusOf = (id: string, itemId: string) => {
         <tr>
           <td class="sticky left-0 z-30 bg-surface px-2 text-muted">已休</td>
           <td v-for="d in days" :key="d" class="text-center tabular-nums"
-            :class="dstats[d - 1].off > (quota?.offSlots[d - 1] ?? 0) ? 'text-danger font-semibold' : 'text-fg-secondary'">{{ dstats[d - 1].off }}</td>
+            :class="[dstats[d - 1].off > (quota?.offSlots[d - 1] ?? 0) ? 'text-danger font-semibold' : 'text-fg-secondary', phaseCls(d)]">{{ dstats[d - 1].off }}</td>
         </tr>
         <tr v-for="k in (layer === 'sched' ? (['D', 'N', 'S1'] as const) : [])" :key="k">
           <td class="sticky left-0 z-30 bg-surface px-2 text-muted">{{ k }}</td>
           <td v-for="d in days" :key="d" class="text-center tabular-nums"
-            :class="layer === 'sched' && dstats[d - 1][k] !== needs[d - 1]?.[k] ? 'text-danger font-semibold' : 'text-fg-secondary'"
+            :class="[layer === 'sched' && dstats[d - 1][k] !== needs[d - 1]?.[k] ? 'text-danger font-semibold' : 'text-fg-secondary', phaseCls(d)]"
             :title="`需 ${needs[d - 1]?.[k]}`">{{ dstats[d - 1][k] }}</td>
         </tr>
       </tfoot>
@@ -572,6 +578,11 @@ const statusOf = (id: string, itemId: string) => {
 .sched-grid td.is-rest:not([style*="background"]) { background: color-mix(in srgb, var(--color-danger) 5%, transparent); }
 .sched-grid td.is-pre span:first-child { color: var(--color-danger) !important; }
 .sched-grid td.is-new { background-image: repeating-linear-gradient(135deg, transparent 0 4px, color-mix(in srgb, var(--color-accent) 12%, transparent) 4px 5px); }
+/* 人力改變：灰色疊在班別底色上，班別顏色仍看得出來 */
+.sched-grid .phase { background-image: linear-gradient(var(--phase), var(--phase)); }
+.sched-grid .phase-1 { --phase: rgb(110 110 110 / 0.2); }
+.sched-grid .phase-2 { --phase: rgb(110 110 110 / 0.32); }
+.sched-grid .phase-3 { --phase: rgb(110 110 110 / 0.44); }
 .sched-grid td.is-sys { box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--color-muted) 55%, transparent); font-style: italic; }
 .sched-grid td.is-bad { box-shadow: inset 0 0 0 2px var(--color-danger); }
 .sched-grid td.is-sel { box-shadow: inset 0 0 0 2px var(--color-accent); filter: brightness(1.15); }

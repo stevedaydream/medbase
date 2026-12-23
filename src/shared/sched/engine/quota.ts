@@ -143,7 +143,15 @@ export function computeQuotas(inp: QuotaInput): QuotaResult {
       }
     }
     // 月中併入的新人：依併入後的天數折算，先自總數扣除，其餘照常分給正式人員
-    const partial = m.roster.filter(r => r.flags.active && r.flags.noStaff && r.newUntil && !it.exclude.some(k => r.flags[k]))
+    const joined = m.roster.filter(r => r.flags.active && r.flags.noStaff && r.newUntil && !it.exclude.some(k => r.flags[k]));
+    // 勾了 OFF 固定＝假日數：固定拿併入後的假日數，不按天數比例
+    const fixedJoin = (r: RosterEntry) => it.id === "OFF" && r.flags.fixedHolidayOff;
+    for (const r of joined.filter(fixedJoin)) {
+      const n = itemDays.filter(d => !isNewOn(r, d) && isRestDay(m.ym, d, h)).length;
+      quotas[r.personId][it.id] = n;
+      dividend = Math.max(0, dividend - n);
+    }
+    const partial = joined.filter(r => !fixedJoin(r))
       .map(r => ({ id: r.personId, w: itemDays.length ? itemDays.filter(d => !isNewOn(r, d)).length / itemDays.length : 0 }));
     if (partial.length) {
       const denom = eligible.length + partial.reduce((a, p) => a + p.w, 0);

@@ -102,6 +102,16 @@ describe("新人獨立排班的配額", () => {
     expect(r.quotas.n.D).toBeGreaterThan(0);
     expect(r.quotas.a.D + r.quotas.b.D + r.quotas.n.D).toBe(r.totals.D);
   });
+  it("月中併入又勾 OFF 固定＝假日數：拿併入後的假日數，其餘分給別人", () => {
+    // 2026/11：16 日起的假日為 21、22、28、29
+    const r = computeQuotas({
+      month: { ...emptyMonth("202611"), roster: ["a", "b", "c", "d"].map(id => R(id)).concat(R("n", { noStaff: true, fixedHolidayOff: true }, 15)) },
+      holidays: emptyHolidays(), shifts: DEFAULT_SHIFTS, items: DEFAULT_QUOTA_ITEMS.filter(i => i.id === "OFF"), cell: () => "",
+    });
+    expect(r.totals.OFF).toBeGreaterThan(4);
+    expect(r.quotas.n.OFF).toBe(4);
+    expect(Object.values(r.quotas).reduce((sum, q) => sum + q.OFF, 0)).toBe(r.totals.OFF);
+  });
 });
 
 // ── 與醫院 Excel 202610 逐項比對 ─────────────────────────────────────

@@ -12,6 +12,7 @@ import { daysIn, prevYm, ymParts } from "./calendar";
 import { cellFnOf } from "./engine/prefill";
 import { computeQuotas } from "./engine/quota";
 import { settleDebts } from "./engine/swaps";
+import { mirrorSwapsToCny } from "./cnyOrder";
 import { validate, RULE_LABELS, type GridCtx, type Issue, type RuleCode } from "./engine/validate";
 import {
   emptyPatch, mergePatch, applyToState, notice, opRecompute, monthTargets, prefillSwapCells, prefillSwapCautions, newSideMatch,
@@ -84,7 +85,7 @@ export function gridCtxOf(s: OpsState, ym: string): GridCtx {
 const issueKey = (i: Issue) => `${i.rule}|${i.personId ?? ""}|${i.day ?? ""}`;
 
 /** 只看這次換班新造成、與兩人有關（或整天人力）的檢核問題 */
-function newIssues(before: OpsState, after: OpsState, ym: string, a: string, b: string): { hard: string[]; soft: string[] } {
+export function newIssues(before: OpsState, after: OpsState, ym: string, a: string, b: string): { hard: string[]; soft: string[] } {
   const old = new Set(validate(gridCtxOf(before, ym)).map(issueKey));
   const hard: string[] = [], soft: string[] = [];
   for (const i of validate(gridCtxOf(after, ym))) {
@@ -138,6 +139,8 @@ export function planEmpSwap(s: OpsState, inp: EmpSwapInput, reqId: string, actor
     const debts = settleDebts(s.debts, { ...m, swaps: recs.map(r => ({ ...r, settled: false })) }, s.quotaItems.filter(i => i.enabled), s.holidays);
     const detail = days.map(x => `${md(ym, x.day)} ${nm(a)} ${x.aCode || "空白"}↔${nm(b)} ${x.bCode || "空白"}`).join("、");
     const patch: OpPatch = { ...emptyPatch(), months: [m], debts };
+    const cny = mirrorSwapsToCny(s.cny, ym, recs, actor, now, inp.note || `員工${KIND_LABELS[kind]}`);
+    if (cny) patch.cny = cny;
     const after = applyToState(s, patch);
     const chk = newIssues(s, after, ym, a, b);
     patch.logs.push({ scope: ym, action: "員工換班", detail: `${KIND_LABELS[kind]}：${detail}${inp.note ? `（${inp.note}）` : ""}${chk.soft.length ? `；注意：${chk.soft.join("；")}` : ""}`, actor });

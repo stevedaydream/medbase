@@ -2,9 +2,10 @@
  * 春節獨立輪序的編輯工具（純函式）：貼上名單、新人加入、上下移動、換班。
  * 輪序規則本身在 engine/rotation.ts recomputeCny。
  */
-import type { CnyDoc, CnyJoin, CnySwap, Person } from "./types";
+import type { CnyDoc, CnyJoin, CnySwap, Person, SwapRec } from "./types";
 import { newId } from "./types";
-import { cnyOrderIds, applyCnySwaps } from "./engine/rotation";
+import { dateStr } from "./calendar";
+import { cnyOrderIds, applyCnySwaps, replayCnySwaps } from "./engine/rotation";
 
 const norm = (s: string) => s.replace(/\s+/g, "");
 
@@ -93,8 +94,50 @@ export function removeCnySwap(cny: CnyDoc, group: string): CnyDoc {
 
 /** 換班目前是否生效（輪序改過、那格已不是 from 時失效） */
 export function cnySwapActive(cny: CnyDoc, s: CnySwap): boolean {
-  const e = cny.log.find(x => x.date === s.date);
-  return !!e && e[s.code] === s.to && e.orig?.[s.code] === s.from;
+  return replayCnySwaps(cny.log, cny.swaps ?? []).applied.has(s.id);
+}
+
+// ── 班表換班 → 春節輪值（雙向同步，另一個方向在 cnySync.ts）────────────
+type DaySwap = Pick<SwapRec, "day" | "a" | "b" | "aCode" | "bCode">;
+
+/** 一筆同日對調中屬於春節輪值的格子（那天那班目前就是交出去的人） */
+function cnyCellsOf(ym: string, r: DaySwap): CnySwapCell[] {
+  const date = dateStr(ym, r.day);
+  return ([[r.aCode, r.a, r.b], [r.bCode, r.b, r.a]] as const)
+    .flatMap(([code, from, to]) => code === "D" || code === "N" ? [{ date, code, from, to }] : []);
+}
+
+/** 班表換班換到春節的 D／N 時，輪值表跟著換；沒有相關的格子（或輪值表已先換好）回傳 null */
+export function mirrorSwapsToCny(cny: CnyDoc, ym: string, recs: DaySwap[], by: string, now: string, note = ""): CnyDoc | null {
+  const byDate = new Map(cny.log.map(e => [e.date, e]));
+  const cells = recs.flatMap(r => cnyCellsOf(ym, r)).filter(c => byDate.get(c.date)?.[c.code] === c.from);
+  if (!cells.length) return null;
+  const group = newId();
+  const swaps: CnySwap[] = [...(cny.swaps ?? []), ...cells.map(c => ({ id: newId(), group, ...c, at: now, by, ...(note ? { note } : {}) }))];
+  return { ...cny, swaps, log: applyCnySwaps(cny.log, swaps) };
+}
+
+/** 班表換班還原時，把輪值表上對應的換班一起拿掉；沒有對應的回傳 null */
+export function unmirrorSwapsFromCny(cny: CnyDoc, ym: string, recs: DaySwap[]): CnyDoc | null {
+  const drop = new Set<string>();
+  for (const c of recs.flatMap(r => cnyCellsOf(ym, r))) {
+    if (cny.log.find(e => e.date === c.date)?.[c.code] !== c.to) continue;
+    const hit = [...(cny.swaps ?? [])].sort((x, y) => y.at.localeCompare(x.at))
+      .find(x => !drop.has(x.id) && x.date === c.date && x.code === c.code && x.from === c.from && x.to === c.to);
+    if (hit) drop.add(hit.id);
+  }
+  if (!drop.size) return null;
+  const swaps = (cny.swaps ?? []).filter(x => !drop.has(x.id));
+  return { ...cny, swaps, log: applyCnySwaps(cny.log, swaps) };
+}
+
+/** 兩份輪值表之間換了人的格子 */
+export function cnyDiff(before: CnyDoc["log"], after: CnyDoc["log"]): CnySwapCell[] {
+  const old = new Map(before.map(e => [e.date, e]));
+  return after.flatMap(e => (["D", "N"] as const).flatMap(code => {
+    const from = old.get(e.date)?.[code], to = e[code];
+    return from && to && from !== to ? [{ date: e.date, code, from, to }] : [];
+  }));
 }
 
 /** 換班通知文字：給接班的人與原本的人 */

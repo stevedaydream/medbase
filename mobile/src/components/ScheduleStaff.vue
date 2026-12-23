@@ -11,7 +11,7 @@ import { shiftColor } from '../lib/shiftColors'
 import { daysIn, dowOf, dayTypeOf, dateStr, prevYm } from '@shared/sched/calendar'
 import { computeQuotas } from '@shared/sched/engine/quota'
 import { cellFnOf } from '@shared/sched/engine/prefill'
-import { needOf } from '@shared/sched/engine/staffing'
+import { needOf, staffPhases, staffPhaseText } from '@shared/sched/engine/staffing'
 import { validate, personStats, dayStats, RULE_LABELS, type Issue, type GridCtx, type RuleCode } from '@shared/sched/engine/validate'
 import { monthTargets, revertDeadline, prefillSwapCells, prefillSwapCandidates, prefillSwapCautions } from '@shared/sched/ops'
 import {
@@ -91,6 +91,10 @@ function codeStyle(code: string) {
   if (!c) return isMark(code) ? { color: 'var(--color-danger)' } : {}
   return { backgroundColor: c.bg, color: c.text }
 }
+/** 月中人力改變（新人併入、人力區段）：改變後的日子用灰底區分 */
+const phases = computed(() => month.value ? staffPhases(month.value) : [])
+const phaseText = computed(() => staffPhaseText(phases.value))
+const phaseStyle = (d: number) => { const n = Math.min(phases.value[d - 1]?.level ?? 0, 3); return n ? { backgroundColor: `rgb(110 110 110 / ${0.1 + n * 0.12})` } : {} }
 const isRest = (d: number) => dayTypeOf(ym.value, d, holidays.value) !== 'weekday'
 const isSys = (id: string, d: number) => { const c = prebook.value?.cells[cellKey(id, d)]; return c?.src === 'sys' && !c.auto && !!c.v && read(id, d) === c.v }
 const changed = computed(() => new Set((month.value?.changeLog ?? []).map(c => `${c.personId}|${c.day}`)))
@@ -341,12 +345,13 @@ const mD = computed(() => Number(ym.value.slice(4)))
       </div>
 
       <!-- 全表 -->
+      <p v-if="view === 'grid' && phaseText" class="px-3 pb-1 text-xs text-muted">{{ phaseText }}（灰底）</p>
       <div v-if="view === 'grid' && month" class="overflow-x-auto">
         <table class="text-xs border-collapse min-w-max">
           <thead>
             <tr>
               <th class="sticky left-0 z-10 bg-sunken px-2 text-left text-muted">姓名</th>
-              <th v-for="d in days" :key="d" class="w-8 text-center" :class="isRest(d) ? 'text-danger' : 'text-muted'">
+              <th v-for="d in days" :key="d" class="w-8 text-center" :class="isRest(d) ? 'text-danger' : 'text-muted'" :style="phaseStyle(d)">
                 <div class="font-bold">{{ d }}</div><div>{{ DOW[dowOf(ym, d)] }}</div>
               </th>
             </tr>
@@ -354,7 +359,7 @@ const mD = computed(() => Number(ym.value.slice(4)))
           <tbody>
             <tr v-for="r in rows" :key="r.personId" class="border-t border-hairline">
               <td class="sticky left-0 z-10 bg-sunken px-2 py-1 font-bold whitespace-nowrap" @click="view = 'person'; personId = r.personId">{{ nameOf(r.personId) }}</td>
-              <td v-for="d in days" :key="d" class="p-0.5" @click="openPick(r.personId, d)">
+              <td v-for="d in days" :key="d" class="p-0.5" :style="phaseStyle(d)" @click="openPick(r.personId, d)">
                 <div class="relative h-7 min-w-7 rounded-md flex items-center justify-center font-bold"
                   :class="[badCells.has(`${r.personId}|${d}`) ? 'ring-2 ring-danger' : '', isSys(r.personId, d) ? 'italic opacity-80' : '']"
                   :style="codeStyle(read(r.personId, d))">
@@ -365,7 +370,7 @@ const mD = computed(() => Number(ym.value.slice(4)))
             </tr>
             <tr class="border-t border-hairline text-muted">
               <td class="sticky left-0 bg-sunken px-2">休／可休</td>
-              <td v-for="d in days" :key="d" class="text-center" :class="dstat(d).off > (quota?.offSlots[d - 1] ?? 0) ? 'text-danger font-bold' : ''">{{ dstat(d).off }}/{{ quota?.offSlots[d - 1] }}</td>
+              <td v-for="d in days" :key="d" class="text-center" :style="phaseStyle(d)" :class="dstat(d).off > (quota?.offSlots[d - 1] ?? 0) ? 'text-danger font-bold' : ''">{{ dstat(d).off }}/{{ quota?.offSlots[d - 1] }}</td>
             </tr>
           </tbody>
         </table>

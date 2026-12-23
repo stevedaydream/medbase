@@ -13,6 +13,8 @@ import {
 } from "@/shared/sched/types";
 import { emptyHolidays } from "@/shared/sched/calendar";
 import { opRecompute, opStartMonth, opEnsureMonths, opFirstMonth, withStaleEsts, isEmptyPatch, type OpsState, type OpPatch } from "@/shared/sched/ops";
+import { syncCnyCells } from "@/shared/sched/cnySync";
+import type { CnySwapCell } from "@/shared/sched/cnyOrder";
 import { parseMonthSheet, parse84 } from "@/utils/sched/excelImport";
 import { useSchedSession } from "@/composables/useSchedSession";
 import {
@@ -386,6 +388,28 @@ export async function recompute(fromYm: string | null, reason: string, opts: { a
     }
   }
   return { notices, warnings };
+}
+
+/**
+ * 春節輪值換人後同步到各群組的班表（super）；state.cny 須已是換好的輪值表。
+ * 回傳有改到的已發布月份（由呼叫端重新推送手機）與提示。
+ */
+export async function applyCnyToMonths(cells: CnySwapCell[], undo: boolean): Promise<{ months: { group: string; month: MonthDoc }[]; warnings: string[] }> {
+  const now = new Date().toISOString();
+  const months: { group: string; month: MonthDoc }[] = [];
+  const warnings: string[] = [];
+  const rows = await allRows();
+  // 目前群組先做：還原整張換班申請時可能再改到輪值表，其他群組要用最新的
+  for (const g of [state.group, ...schedGroups().map(x => x.id).filter(id => id !== state.group)]) {
+    const s = g === state.group ? state : stateFromRows(rows, g);
+    if (s !== state) Object.assign(s, { people: state.people, holidays: state.holidays, duty84: state.duty84, cny: state.cny });
+    const p = syncCnyCells(snapshotOf(s), cells, undo, actorName(), now);
+    warnings.push(...p.warnings);
+    if (isEmptyPatch(p)) continue;
+    await writePatch(s, p);
+    months.push(...p.months.map(month => ({ group: g, month })));
+  }
+  return { months, warnings };
 }
 
 /** 兩者取較晚的月份；開放月份不存在時為 null */
