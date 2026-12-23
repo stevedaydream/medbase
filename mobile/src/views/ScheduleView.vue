@@ -9,6 +9,7 @@ import { toast } from '../lib/ui'
 import { usePullRefresh } from '../lib/pull'
 import { sched, syncSchedDocs, loadSchedCache, doc, setMyPrebook, markNoticesRead, isStaff, myGroup, setActiveGroup } from '../lib/sched'
 import ScheduleStaff from '../components/ScheduleStaff.vue'
+import ScheduleCalendar from '../components/ScheduleCalendar.vue'
 import LeaveStats from '../components/LeaveStats.vue'
 import SwapCreate from '../components/SwapCreate.vue'
 import SwapInbox from '../components/SwapInbox.vue'
@@ -372,6 +373,7 @@ const fmtTime = (iso: string) => { const d = new Date(iso); return `${d.getMonth
 
     <!-- ── 我的班 ── -->
     <section v-else-if="tab === 'mine'" class="py-3">
+      <ScheduleCalendar v-if="sched.me && myGroup()" :key="session.generation" />
       <div class="flex items-center justify-between px-4 mb-3">
         <button @click="moveS(-1)" class="w-10 h-10 rounded-xl bg-surface border border-hairline text-lg">‹</button>
         <span class="font-bold">{{ sy }} 年 {{ sm }} 月</span>

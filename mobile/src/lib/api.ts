@@ -41,6 +41,10 @@ export function linkCodeApi(): Promise<{ ok: true; code: string; lineUrl: string
   return post('/api/linkcode', 'create', {})
 }
 
+export function scheduleCalendarApi(action: 'status' | 'create' | 'revoke'): Promise<{ ok: true; active: boolean; key?: string }> {
+  return post('/api/schedule-calendar', action, {})
+}
+
 async function post<T>(path: string, action: string, args: Record<string, unknown>): Promise<T & { ok: true }> {
   const { token, generation } = session
   if (!token) throw new ApiError('AUTH', '請先登入')

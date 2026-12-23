@@ -418,7 +418,7 @@ const MOBILE_FAIL_TTL = 900;          // 15 分鐘
 const MOBILE_MAX_ACCOUNT_FAILS = 5;
 const MOBILE_MAX_IP_FAILS = 20;
 // 手機（經 Vercel）專用的 action：不論開關，一律要帶金鑰
-const KEY_ALWAYS_REQUIRED = { mobileLogin: true, setRequireApiKey: true, botItems: true };
+const KEY_ALWAYS_REQUIRED = { mobileLogin: true, setRequireApiKey: true, botItems: true, scheduleCalendarSettings: true, scheduleCalendarRead: true };
 
 function setupApiKey() {
   const props = PropertiesService.getScriptProperties();
@@ -884,6 +884,102 @@ function _schPerson(docs, his) {
   return p ? { id: p.id, name: p.name, role: p.role || 'employee', unit: p.unit || '', group: _schPersonGroup(p) } : null;
 }
 
+// Apple 行事曆不會附上 MedBase 登入憑證。訂閱僅能讀到建立者本人的已發布班別。
+const SCH_CALENDAR_HEX = /^[a-f0-9]{64}$/;
+const SCH_CALENDAR_PREFIX = 'scheduleCalendar:';
+
+function _schCalendarSettings(ss, p) {
+  if (!p._mobile || !SCH_CALENDAR_HEX.test(String(p.selector || ''))) {
+    return { ok: false, code: 'FORBIDDEN', error: '請先登入 MedBase' };
+  }
+  const props = PropertiesService.getScriptProperties();
+  const key = SCH_CALENDAR_PREFIX + p.selector;
+  if (p.operation === 'revoke') {
+    _withLock(() => props.deleteProperty(key));
+    return { ok: true, active: false };
+  }
+  const person = _schPerson(_schReadAll(_schSheet(ss)), p._mobile.his);
+  if (!person || !SCH_GROUP_ID.test(person.group)) {
+    return { ok: false, code: 'FORBIDDEN', error: '你尚未分配排班群組' };
+  }
+  if (p.operation === 'status') {
+    const sub = JSON.parse(props.getProperty(key) || 'null');
+    return { ok: true, active: !!sub && sub.his === p._mobile.his && sub.personId === person.id && sub.fp === p._mobile.fp };
+  }
+  if (p.operation !== 'create' || !SCH_CALENDAR_HEX.test(String(p.digest || ''))) {
+    return { ok: false, code: 'INVALID', error: '行事曆訂閱設定無效' };
+  }
+  _withLock(() => props.setProperty(key, JSON.stringify({
+    his: p._mobile.his, personId: person.id, fp: p._mobile.fp, digest: p.digest,
+  })));
+  return { ok: true, active: true };
+}
+
+function _schCalendarRead(ss, p) {
+  const denied = { ok: false, code: 'NOT_FOUND' };
+  if (!SCH_CALENDAR_HEX.test(String(p.selector || '')) || !SCH_CALENDAR_HEX.test(String(p.digest || ''))) return denied;
+  return _withLock(() => {
+    const sub = JSON.parse(PropertiesService.getScriptProperties().getProperty(SCH_CALENDAR_PREFIX + p.selector) || 'null');
+    if (!sub || sub.digest !== p.digest) return denied;
+    const account = _findPhysicianByHis(ss, sub.his);
+    if (!account || !account.his_password || _mobileFp(sub.his, account.his_password) !== sub.fp) return denied;
+    const docs = _schReadAll(_schSheet(ss));
+    const person = _schPerson(docs, sub.his);
+    if (!person || person.id !== sub.personId || !SCH_GROUP_ID.test(person.group)) return denied;
+
+    // 舊班表以姓名為列鍵，遇到同群組同名時不可猜測是哪一人的班。
+    const personName = String(person.name || '').trim();
+    const plainName = value => String(value || '').replace(/^[A-Z]/, '').trim();
+    const names = _schParse(docs, 'people', []).filter(other =>
+      _schPersonGroup(other) === person.group && plainName(other.name) === plainName(personName));
+    if (names.length !== 1 || !personName) return { ok: false, code: 'AMBIGUOUS' };
+
+    const sid = _getConfigValue('schedule_spreadsheet_id');
+    const tss = sid ? SpreadsheetApp.openById(sid) : ss;
+    const tz = tss.getSpreadsheetTimeZone();
+    const current = Utilities.formatDate(new Date(), 'Asia/Taipei', 'yyyyMM');
+    const year = Number(current.slice(0, 4)), month = Number(current.slice(4));
+    const holidays = _schParse(docs, 'holidays', {});
+    const shiftsKey = _schFullKey(person.group, 'shifts');
+    const labels = new Map([['OFF', '休假'], ['S1', '正常班'], ['H3', '週六半天']]);
+    for (const shift of _schParse(docs, shiftsKey, [])) {
+      if (shift.name) labels.set(shift.code, shift.name);
+    }
+    const months = [];
+    for (const offset of [-1, 0, 1, 2]) {
+      const ym = new Date(Date.UTC(year, month - 1 + offset, 1)).toISOString().slice(0, 7).replace('-', '');
+      const name = _schSheetName(person.group, ym);
+      const sheet = tss.getSheetByName(name);
+      if (!sheet) continue;
+      const rows = _readScheduleValues(sheet, tz).slice(1).filter(row =>
+        String(row[0] || '').trim() === personName || plainName(row[0]) === personName);
+      if (rows.length > 1) return { ok: false, code: 'AMBIGUOUS' };
+      if (!rows.length) continue;
+      const version = [_scheduleVersion(name), docs.holidays && docs.holidays.version, docs[shiftsKey] && docs[shiftsKey].version]
+        .filter(value => value && !isNaN(Date.parse(value))).sort().pop();
+      months.push({ ym, version, days: _schCalendarDays(ym, rows[0], holidays, labels) });
+    }
+    return { ok: true, months };
+  });
+}
+
+function _schCalendarDays(ym, row, holidays, labels) {
+  const year = Number(ym.slice(0, 4)), month = Number(ym.slice(4));
+  const count = new Date(Date.UTC(year, month, 0)).getUTCDate();
+  return Array.from({ length: count }, (_, i) => {
+    const date = new Date(Date.UTC(year, month - 1, i + 1));
+    const day = date.toISOString().slice(0, 10);
+    let code = String(row[i + 1] == null ? '' : row[i + 1]).trim();
+    if (!code && !(holidays.days && day in holidays.days && !(holidays.cnyNormal || []).includes(day))) {
+      const dow = (holidays.workdays || []).includes(day) ? 1 : date.getUTCDay();
+      code = dow === 0 ? '' : dow === 6 ? 'H3' : 'S1';
+    }
+    if (!code) return '';
+    const label = labels.get(code);
+    return label && label !== code ? label + ' ' + code : code;
+  });
+}
+
 function _schIsStaff(person) {
   return !!person && (person.role === 'scheduler' || person.role === 'super');
 }
@@ -1272,6 +1368,8 @@ function doPost(e) {
 
     switch (p.action) {
 
+      case 'scheduleCalendarSettings': return json(_schCalendarSettings(ss, p));
+      case 'scheduleCalendarRead': return json(_schCalendarRead(ss, p));
 
       // ── 取得已發布班表（手機端查看） ──────────────────────────────
       case 'getSchedule': {
