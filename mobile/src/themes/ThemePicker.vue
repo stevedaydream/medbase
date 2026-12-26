@@ -53,7 +53,8 @@ onUnmounted(stop)
       <button class="text-sm font-bold text-accent py-2 shrink-0" :disabled="loading" @click="preview">主題試衣間 ›</button>
     </div>
     <template v-if="catActive">
-      <p class="text-xs text-muted">點小貓或切換分頁，看看牠今天的心情。</p>
+      <p v-if="fx === 'full' && decor === 'full'" class="text-xs text-muted">長按或輕撫小貓，牠會呼嚕。快速左右來回摸，牠會翻肚。在旁邊空白處拖曳，放手讓牠追毛線球。</p>
+      <p v-else-if="decor !== 'off'" class="text-xs text-muted">點小貓，看看牠今天的心情。</p>
       <div v-for="item in ['裝飾','動畫']" :key="item" class="flex items-center gap-3">
         <span class="text-sm font-bold">{{ item }}</span>
         <div class="levels" role="group" :aria-label="item">
