@@ -403,9 +403,11 @@ function needOf(m, day, h, cnyLog) {
   if (inCny(h, date)) {
     return CNY_NEED;
   }
-  const dt = dayTypeOf(m.ym, day, h);
+  return m.staffing.dayNeed?.[day] ?? tableNeed(m, day, h);
+}
+function tableNeed(m, day, h) {
   const range = [...m.staffing.ranges].reverse().find((r) => day >= r.from && day <= r.to);
-  return (range?.table ?? m.staffing.base)[dt];
+  return (range?.table ?? m.staffing.base)[dayTypeOf(m.ym, day, h)];
 }
 function staffIds$1(m, day) {
   return m.roster.filter((r) => r.flags.active && !r.flags.support && !isNewOn(r, day)).map((r) => r.personId);

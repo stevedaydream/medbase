@@ -293,7 +293,8 @@ const lockTime = computed(() => lock.value ? new Date(lock.value.at).toLocaleStr
               <button v-if="store.group === DEFAULT_GROUP" class="w-full text-left px-3 py-1.5 hover:bg-elevated border-t border-hairline" @click="showExport = false; showTemplates = true">Excel 排班表範本（下載副本）…</button>
             </div>
           </div>
-          <button class="px-2.5 py-1 border border-hairline rounded hover:bg-elevated" @click="showSettings = true">本月設定</button>
+          <button class="px-2.5 py-1 border border-accent/50 text-accent font-semibold rounded hover:bg-accent/10"
+            title="只影響這個月：人員與旗標、每日人力、輪序起點" @click="showSettings = true">⚙ {{ Number(ym.slice(4)) }} 月人員與人力</button>
           <button v-if="month.status === 'open'" class="px-3 py-1 bg-accent hover:bg-accent-hover text-white rounded disabled:opacity-40"
             :disabled="busy || month.prefilled === false" :title="month.prefilled === false ? '遠期月份尚未預填，進入近期後才能開始排班' : ''" @click="onStart()">開始排班</button>
           <template v-if="month.status === 'scheduling'">
@@ -357,7 +358,8 @@ const lockTime = computed(() => lock.value ? new Date(lock.value.at).toLocaleStr
     <div v-if="!month" class="flex-1 flex items-center justify-center text-sm text-muted">
       {{ availableYms.length ? "當月尚無班表資料，可選擇其他月份" : "尚無班表資料，請從「Excel 匯入」匯入起點月份" }}
     </div>
-    <div v-else class="flex-1 flex overflow-hidden">
+    <!-- overflow-clip：收起的右側面板藏在右緣外，用 hidden 時「捲到今天」會連這層一起捲走、整張班表左移 -->
+    <div v-else class="flex-1 min-h-0 min-w-0 flex overflow-clip">
       <div class="flex-1 overflow-hidden">
         <SchedGrid ref="grid" :ym="ym" :layer="layer" :show-inactive="showInactive" :has-lock="hasLock" :post-edit="postEdit" :today-day="todayDay"
           @toast="m => emit('toast', m)" @issues="v => (issues = v)" @focus="c => (focus = c)"

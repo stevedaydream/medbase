@@ -6,6 +6,7 @@ import { parseMonthSheet, parse84 } from "@/utils/sched/excelImport";
 import { buildImport } from "@/utils/sched/importApply";
 import { DEFAULT_SHIFTS, DEFAULT_QUOTA_ITEMS, emptyFlags, emptyMonth, type MonthDoc } from "../types";
 import { emptyHolidays } from "../calendar";
+import { needOf, setDayNeed } from "./staffing";
 
 describe("distribute", () => {
   const el = ["a", "b", "c", "d"];
@@ -111,6 +112,44 @@ describe("新人獨立排班的配額", () => {
     expect(r.totals.OFF).toBeGreaterThan(4);
     expect(r.quotas.n.OFF).toBe(4);
     expect(Object.values(r.quotas).reduce((sum, q) => sum + q.OFF, 0)).toBe(r.totals.OFF);
+  });
+});
+
+describe("單日人力", () => {
+  const setup = () => {
+    const h = emptyHolidays();
+    const m: MonthDoc = { ...emptyMonth("202611"), roster: ["a", "b", "c", "d", "e", "f", "g", "h"].map(id => ({ personId: id, flags: emptyFlags() })) };
+    const run = () => computeQuotas({ month: m, holidays: h, shifts: DEFAULT_SHIFTS, items: DEFAULT_QUOTA_ITEMS.filter(i => ["D", "N", "OFF"].includes(i.id)), cell: () => "" });
+    const sum = (r: ReturnType<typeof run>, k: string) => Object.values(r.quotas).reduce((a, q) => a + q[k], 0);
+    return { h, m, run, sum };
+  };
+  it("只改那一天：配額總數、每人配額與當日可休跟著變，其他天不變", () => {
+    const { h, m, run, sum } = setup();
+    const before = run();
+    setDayNeed(m, 10, { D: 2, N: 1, S1: 4 }, h); // 平日 D 1 → 2
+    const after = run();
+    expect(after.totals).toMatchObject({ D: before.totals.D + 1, N: before.totals.N, OFF: before.totals.OFF - 1 });
+    expect([sum(after, "D"), sum(after, "OFF")]).toEqual([after.totals.D, after.totals.OFF]);
+    expect(after.offSlots.map((v, i) => v - before.offSlots[i]).flatMap((v, i) => v ? [[i + 1, v]] : [])).toEqual([[10, -1]]);
+  });
+  it("優先於日期區段；清除或改回相同數字時恢復依人力表", () => {
+    const { h, m, run } = setup();
+    const before = run();
+    m.staffing.ranges.push({ from: 1, to: 15, table: { ...m.staffing.base, weekday: { D: 1, N: 1, S1: 3 } } });
+    setDayNeed(m, 10, { D: 1, N: 1, S1: 5 }, h);
+    expect([needOf(m, 9, h).S1, needOf(m, 10, h).S1]).toEqual([3, 5]);
+    setDayNeed(m, 10, { D: 1, N: 1, S1: 3 }, h);
+    expect(m.staffing.dayNeed).toBeUndefined();
+    m.staffing.ranges = [];
+    setDayNeed(m, 10, { D: 2, N: 2, S1: 2 }, h);
+    setDayNeed(m, 10, null, h);
+    expect(run()).toEqual(before);
+  });
+  it("春節輪值日不能設定", () => {
+    const { h, m } = setup();
+    h.cny = [{ from: "2026-11-10", to: "2026-11-12" }];
+    setDayNeed(m, 10, { D: 3, N: 3, S1: 3 }, h);
+    expect(m.staffing.dayNeed).toBeUndefined();
   });
 });
 

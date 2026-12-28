@@ -175,6 +175,8 @@ export interface Staffing {
   base: StaffingTable;
   ranges: StaffingRange[];
   dayAdjust: Record<number, number>;  // 單日可休微調（日 → ±n）
+  /** 單日人力（日 → 當天需要的 D／N／S1），優先於人力表與區段。舊文件沒有此欄 */
+  dayNeed?: Record<number, Need>;
 }
 
 // ── 國定假日 ──────────────────────────────────────────────────────────

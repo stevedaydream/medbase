@@ -1,5 +1,5 @@
 /**
- * 每日人力與可休人數（三層覆蓋：日類型人力表 → 日期區段 → 單日微調）。
+ * 每日人力與可休人數（覆蓋順序：日類型人力表 → 日期區段 → 單日人力；可休另加單日微調）。
  * Excel 對照：第 18 列「放假人數」公式。
  */
 import { isNewOn, type CnyDoc, type MonthDoc, type Need, type HolidayDoc, type ShiftDef } from "../types";
@@ -19,14 +19,28 @@ export function needOf(m: MonthDoc, day: number, h: HolidayDoc, cnyLog?: CnyDoc[
       m.roster.some(r => r.personId === id && r.flags.active && !isNewOn(r, day));
     return { D: Number(inGroup(assign?.D)), N: Number(inGroup(assign?.N)), S1: 0 };
   }
-  const dt = dayTypeOf(m.ym, day, h);
+  return m.staffing.dayNeed?.[day] ?? tableNeed(m, day, h);
+}
+
+/** 人力表（含日期區段）算出的當日人力，不含單日人力 */
+export function tableNeed(m: MonthDoc, day: number, h: HolidayDoc): Need {
   const range = [...m.staffing.ranges].reverse().find(r => day >= r.from && day <= r.to);
-  return (range?.table ?? m.staffing.base)[dt];
+  return (range?.table ?? m.staffing.base)[dayTypeOf(m.ym, day, h)];
+}
+
+/** 設定單日人力；null 或與人力表相同時恢復成依人力表。春節輪值日由全外科輪值決定，不能設定 */
+export function setDayNeed(m: MonthDoc, day: number, need: Need | null, h: HolidayDoc): void {
+  if (inCny(h, dateStr(m.ym, day))) return;
+  const std = tableNeed(m, day, h);
+  const all = { ...m.staffing.dayNeed };
+  if (!need || (need.D === std.D && need.N === std.N && need.S1 === std.S1)) delete all[day];
+  else all[day] = { D: need.D, N: need.N, S1: need.S1 };
+  if (Object.keys(all).length) m.staffing.dayNeed = all; else delete m.staffing.dayNeed;
 }
 
 /**
  * 月中人力改變（新人併入、人力區段）：每天的階段，0＝月初，之後每遇到新的組合加一。
- * 畫面用不同深淺的灰底標示；單日微調不算。
+ * 畫面用不同深淺的灰底標示；單日人力與單日微調不算。
  */
 export function staffPhases(m: MonthDoc): { level: number; count: number }[] {
   const seen: string[] = [];

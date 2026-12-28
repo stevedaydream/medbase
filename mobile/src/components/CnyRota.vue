@@ -14,7 +14,7 @@ import type { CnyDoc, CnySwap, HolidayDoc, NoticeItem, Person } from '@shared/sc
 /**
  * 過年輪值（全外科）：仿紙本輪值表，人員依春節輪序由上到下、每天一欄標 D／N。
  * 員工收到的 cny 由 GAS 附上輪序與姓名（員工的 people 只有自己群組）；排班者用完整 people 自己算。
- * super 可貼上名單、加入新人、設定去年最後一天白八（存回後重算各群組預填，同桌機「月份與輪值」）。
+ * super 可貼上名單、加入新人、設定去年最後一天白八（存回後重算各群組預填，同桌機「假日與輪值」）。
  */
 type Info = { name: string; unit: string; active: boolean; exemptCny: boolean }
 type MobileCny = CnyDoc & { names?: Record<string, Info> }
@@ -328,7 +328,7 @@ async function cancelSwap(g: { group: string; text: string; from: string }) {
           <button v-if="isSuper" class="shrink-0 h-7 px-2 rounded-lg border border-hairline text-xs disabled:opacity-40" :disabled="busy" @click="cancelSwap(g)">取消</button>
         </div>
       </div>
-      <p class="px-4 mt-2 text-xs text-muted">表上的班會自動預填進每個人的班表（灰底🔒）。輪序與新人設定由 super 維護（手機「編輯過年輪序」或桌機「月份與輪值」）。</p>
+      <p class="px-4 mt-2 text-xs text-muted">表上的班會自動預填進每個人的班表（灰底🔒）。輪序與新人設定由 super 維護（手機「編輯過年輪序」或桌機「假日與輪值」）。</p>
     </template>
   </section>
 </template>

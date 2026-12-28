@@ -6,6 +6,7 @@ import {
 import { useRowDrag, moveById } from "@/composables/useRowDrag";
 import { computeQuotas, handoverV, isEligible } from "@/shared/sched/engine/quota";
 import { cellFnOf, applyWeekendFirst } from "@/shared/sched/engine/prefill";
+import { setDayNeed } from "@/shared/sched/engine/staffing";
 import { nextInOrder } from "@/shared/sched/engine/rotation";
 import {
   FLAG_DEFS, DAY_TYPES, emptyFlags, clone, type FlagKey, type StaffingTable, type RosterEntry,
@@ -199,6 +200,10 @@ function setWk(k: WkKey, id: string) {
   persist(`${label} 本月第一位：${id ? personById(id)?.name : `自動（接續上月：${personById(wkFirst(k, false))?.name ?? "—"}）`}`);
 }
 
+function clearDayNeed(d: string) {
+  setDayNeed(month.value!, Number(d), null, store.holidays);
+  persist(`取消 ${Number(props.ym.slice(4))}/${d} 單日人力`);
+}
 function clearAdjust(d: string) {
   delete month.value!.staffing.dayAdjust[Number(d)];
   persist(`取消 ${Number(props.ym.slice(4))}/${d} 可休微調`);
@@ -209,7 +214,8 @@ function clearAdjust(d: string) {
   <div class="fixed inset-0 z-50 flex items-center justify-center bg-sunken/60 backdrop-blur-sm" @mousedown.self="emit('close')">
     <div v-if="month" class="bg-surface border border-hairline rounded-xl shadow-2xl w-[56rem] max-h-[85vh] flex flex-col text-xs">
       <div class="flex items-center gap-2 px-4 py-2.5 border-b border-hairline">
-        <h3 class="text-sm font-semibold text-fg">{{ ym }} 本月設定</h3>
+        <h3 class="text-sm font-semibold text-fg">{{ ym.slice(0, 4) }} 年 {{ Number(ym.slice(4)) }} 月人員與人力</h3>
+        <span class="text-muted">只影響這個月</span>
         <span v-if="far" class="text-warning">遠期月份，名單與人力自動沿用最近的已預填月份（唯讀）</span>
         <span v-else-if="readonly" class="text-warning">已發布，唯讀</span>
         <div class="ml-4 flex gap-1">
@@ -312,7 +318,7 @@ function clearAdjust(d: string) {
 
         <!-- 人力 -->
         <template v-else>
-          <p class="text-muted mb-2">可休人數＝在職（不含支援）−當日需上班（D＋N＋S1）−當日 8-4＋單日微調。區段覆蓋依日期套用，後設定的優先。</p>
+          <p class="text-muted mb-2">可休人數＝在職（不含支援）−當日需上班（D＋N＋S1）−當日 8-4＋單日微調。區段覆蓋依日期套用，後設定的優先；單日人力又優先於區段。</p>
           <div class="space-y-4">
             <div>
               <div class="font-semibold text-fg mb-1">基本人力表</div>
@@ -352,6 +358,14 @@ function clearAdjust(d: string) {
               <input v-model.number="rFrom" type="number" min="1" class="sched-input w-14" /> 日 ～
               <input v-model.number="rTo" type="number" min="1" class="sched-input w-14" /> 日
               <button class="px-2 py-1 border border-hairline rounded hover:bg-elevated" @click="addRange">新增</button>
+            </div>
+            <div>
+              <div class="font-semibold text-fg mb-1">單日人力</div>
+              <div v-if="!Object.keys(month.staffing.dayNeed ?? {}).length" class="text-muted">無（在班表下方「人力」列點該日設定）</div>
+              <span v-for="(n, d) in month.staffing.dayNeed" :key="d" class="inline-block mr-2 mb-1 px-2 py-0.5 rounded bg-elevated border border-hairline">
+                {{ Number(ym.slice(4)) }}/{{ d }}：D {{ n.D }}、N {{ n.N }}、S1 {{ n.S1 }}
+                <button v-if="!readonly" class="ml-1 text-muted hover:text-danger" title="恢復依人力表" @click="clearDayNeed(String(d))">×</button>
+              </span>
             </div>
             <div>
               <div class="font-semibold text-fg mb-1">單日可休微調</div>

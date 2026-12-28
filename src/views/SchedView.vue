@@ -14,7 +14,7 @@ import "@/components/sched/sched.css";
 type TabKey = "schedule" | "rota" | "people" | "settings" | "import";
 const TABS: { key: TabKey; label: string; roles: string[] }[] = [
   { key: "schedule", label: "班表",       roles: ["super", "scheduler", "employee"] },
-  { key: "rota",     label: "月份與輪值", roles: ["super", "scheduler"] },
+  { key: "rota",     label: "假日與輪值", roles: ["super", "scheduler"] },
   { key: "people",   label: "人員名單",   roles: ["super", "scheduler"] },
   { key: "settings", label: "班別與規則", roles: ["super", "scheduler"] },
   { key: "import",   label: "Excel 匯入", roles: ["super"] },

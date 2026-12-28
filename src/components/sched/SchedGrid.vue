@@ -6,13 +6,13 @@ import { useGridEditor, type Layer, type CellRef, type EditReason } from "@/comp
 import { useSchedSession } from "@/composables/useSchedSession";
 import { computeQuotas } from "@/shared/sched/engine/quota";
 import { cellFnOf } from "@/shared/sched/engine/prefill";
-import { needOf, staffPhases, staffPhaseText } from "@/shared/sched/engine/staffing";
+import { needOf, tableNeed, setDayNeed, staffIds, staffPhases, staffPhaseText } from "@/shared/sched/engine/staffing";
 import { validate, personStats, dayStats, shiftMap, type Issue, type GridCtx } from "@/shared/sched/engine/validate";
-import { daysIn, dayTypeOf, dowOf, dateStr, WEEKDAY_LABEL, prevYm } from "@/shared/sched/calendar";
+import { daysIn, dayTypeOf, dowOf, dateStr, WEEKDAY_LABEL, prevYm, nextYm, inCny } from "@/shared/sched/calendar";
 import { useUiSettings } from "@/stores/uiSettings";
 import { desktopShiftColors } from "./shiftColors";
 import { dayMark } from "@/shared/sched/holidayLabel";
-import { cellKey, CONSTRAINT_MARKS, FLAG_DEFS, isNewOn, type Flags, type RosterEntry, type SnapshotDoc } from "@/shared/sched/types";
+import { cellKey, CONSTRAINT_MARKS, FLAG_DEFS, isNewOn, type Flags, type Need, type MonthDoc, type RosterEntry, type SnapshotDoc } from "@/shared/sched/types";
 
 const props = defineProps<{ ym: string; layer: Layer; showInactive: boolean; hasLock: boolean; postEdit: boolean; todayDay: number | null }>();
 const emit = defineEmits<{
@@ -245,7 +245,7 @@ function lockedReason(cell?: CellRef): string {
   if (!m) return "此月份不存在";
   if (props.layer === "pre") {
     if (m.status !== "open") return "預班已凍結，請切換到「排班層」";
-    if (cell && ed.prebook.value?.cells[cellKey(cell.personId, cell.day)]?.src === "sys" && !ed.prebook.value?.cells[cellKey(cell.personId, cell.day)]?.auto) return "系統預填的格子，請到「月份與輪值」調整";
+    if (cell && ed.prebook.value?.cells[cellKey(cell.personId, cell.day)]?.src === "sys" && !ed.prebook.value?.cells[cellKey(cell.personId, cell.day)]?.auto) return "系統預填的格子，請到「假日與輪值」調整";
     return "只能登記自己的預班";
   }
   if (m.status === "published") {
@@ -384,7 +384,7 @@ onUnmounted(() => {
   window.removeEventListener("keydown", onKey);
   document.removeEventListener("mouseup", onUp);
 });
-watch(() => props.ym, () => { ed.clearHistory(); anchor.value = null; focusCell.value = null; closeMenus(); });
+watch(() => props.ym, () => { ed.clearHistory(); anchor.value = null; focusCell.value = null; needEdit.value = null; closeMenus(); });
 
 // ── 可休單日微調 ─────────────────────────────────────────────
 async function adjustDay(d: number, delta: number) {
@@ -392,9 +392,84 @@ async function adjustDay(d: number, delta: number) {
   if (!m || m.status === "published") return;
   const v = (m.staffing.dayAdjust[d] ?? 0) + delta;
   if (v === 0) delete m.staffing.dayAdjust[d]; else m.staffing.dayAdjust[d] = v;
-  await saveMonth(m);
-  await appendLog(m.ym, "可休微調", `${Number(m.ym.slice(4))}/${d} 可休 ${delta > 0 ? "+1" : "−1"}（微調合計 ${v >= 0 ? "+" : ""}${v}）`, actorName());
-  if (m.status === "open") await recompute(m.ym, `${m.ym} 單日可休微調`);
+  await saveStaffing(m, "可休微調", `${Number(m.ym.slice(4))}/${d} 可休 ${delta > 0 ? "+1" : "−1"}（微調合計 ${v >= 0 ? "+" : ""}${v}）`);
+}
+
+/** 單日人力或可休改變後存檔：配額跟著變，排班中同時更新 X，並往後重算交接 */
+async function saveStaffing(m: MonthDoc, action: string, detail: string) {
+  try {
+    if (m.status === "scheduling") {
+      const q = computeQuotas({ month: m, holidays: store.holidays, shifts: store.shifts, items: store.quotaItems, cell: cellFnOf(m, store.prebooks[m.ym]) });
+      for (const [k, mk] of Object.entries(q.markers)) m.markers[k] = mk;
+    }
+    await saveMonth(m);
+    await appendLog(m.ym, action, detail, actorName());
+    const r = await recompute(m.status === "open" ? m.ym : nextYm(m.ym), `${m.ym} ${action}（${detail}）`);
+    if (r.notices) emit("toast", `已重算，覆蓋 ${r.notices} 筆預班並通知`);
+  } catch (e) {
+    emit("toast", `儲存失敗：${(e as Error).message}`);
+  }
+}
+
+// ── 單日人力 ─────────────────────────────────────────────────
+const NEED_KEYS = ["D", "N", "S1"] as const;
+const needEdit = ref<{ day: number; x: number; bottom: number; need: Need } | null>(null);
+const needTotal = (n?: Need) => n ? n.D + n.N + n.S1 : 0;
+const isCnyDay = (d: number) => inCny(store.holidays, dateStr(props.ym, d));
+/** 不能改單日人力的原因；空字串＝可以改 */
+function needBlocked(d: number): string {
+  const m = ed.month.value;
+  if (!m || useSchedSession().role === "employee") return "沒有修改權限";
+  if (m.status === "published") return "已發布，配額已定案";
+  if (m.prefilled === false) return "遠期月份的人力自動沿用，進入近期後才能調整";
+  if (m.status === "scheduling" && !props.hasLock) return "要先取得排班鎖";
+  if (isCnyDay(d)) return "春節由全外科輪值，不能單獨設定";
+  return "";
+}
+function needTip(d: number): string {
+  const n = needs.value[d - 1];
+  const own = ed.month.value?.staffing.dayNeed?.[d] ? "（單日設定）" : "";
+  return `需 D ${n?.D}、N ${n?.N}、S1 ${n?.S1}${own}\n${needBlocked(d) || "點一下可單獨設定當天人力"}`;
+}
+function openNeed(e: MouseEvent, d: number) {
+  const why = needBlocked(d);
+  if (why) { emit("toast", why); return; }
+  closeMenus();
+  const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+  needEdit.value = {
+    day: d, bottom: window.innerHeight - r.top + 6,
+    x: Math.max(8, Math.min(r.left + r.width / 2 - 120, window.innerWidth - 256)),
+    need: { ...needOf(ed.month.value!, d, store.holidays) },
+  };
+}
+function stepNeed(k: typeof NEED_KEYS[number], delta: number) {
+  const n = needEdit.value!.need;
+  n[k] = Math.max(0, n[k] + delta);
+}
+/** 套用前先試算：當日可休與各配額項目總數的變化 */
+const needPreview = computed(() => {
+  const m = ed.month.value, e = needEdit.value;
+  if (!m || !e || !quota.value) return null;
+  const draft: MonthDoc = { ...m, staffing: { ...m.staffing } };
+  setDayNeed(draft, e.day, e.need, store.holidays);
+  const q = computeQuotas({ month: draft, holidays: store.holidays, shifts: store.shifts, items: store.quotaItems, cell: cellFnOf(m, ed.prebook.value) });
+  return {
+    off: [quota.value.offSlots[e.day - 1], q.offSlots[e.day - 1]],
+    totals: items.value.map(it => ({ name: it.name, from: quota.value!.totals[it.id], to: q.totals[it.id] })),
+    std: tableNeed(m, e.day, store.holidays),
+    staff: staffIds(m, e.day).length,
+  };
+});
+async function applyNeed(reset = false) {
+  const m = ed.month.value, e = needEdit.value;
+  if (!m || !e) return;
+  needEdit.value = null;
+  if (needBlocked(e.day)) return;
+  const text = (n: Need) => `D ${n.D}、N ${n.N}、S1 ${n.S1}`;
+  const before = text(needOf(m, e.day, store.holidays));
+  setDayNeed(m, e.day, reset ? null : e.need, store.holidays);
+  const after = text(needOf(m, e.day, store.holidays));
+  if (before !== after) await saveStaffing(m, "單日人力", `${Number(m.ym.slice(4))}/${e.day} ${before} → ${after}`);
 }
 
 /** 滑鼠滾輪左右捲動班表；Shift＋滾輪上下捲動；觸控板的橫向手勢照常 */
@@ -553,8 +628,16 @@ const statusOf = (id: string, itemId: string) => {
       </tbody>
       <tfoot class="sticky bottom-0 z-20 bg-surface">
         <tr>
-          <td class="name-col sticky left-0 z-30 bg-surface px-2 text-muted border-t border-hairline">可休</td>
-          <td v-for="d in days" :key="d" class="text-center tabular-nums border-t border-hairline group relative"
+          <td class="name-col sticky left-0 z-30 bg-surface px-2 text-muted border-t border-hairline" title="當天需要的上班人數（D＋N＋S1），點日期可單獨設定">人力</td>
+          <td v-for="d in days" :key="d" class="p-0 text-center tabular-nums border-t border-hairline" :class="phaseCls(d)">
+            <button class="need-btn" :title="needTip(d)" :aria-label="`${d} 日人力`"
+              :class="{ 'is-open': !needBlocked(d), 'is-own': ed.month.value.staffing.dayNeed?.[d] && !isCnyDay(d), 'is-active': needEdit?.day === d }"
+              @click="openNeed($event, d)">{{ needTotal(needs[d - 1]) }}</button>
+          </td>
+        </tr>
+        <tr>
+          <td class="name-col sticky left-0 z-30 bg-surface px-2 text-muted">可休</td>
+          <td v-for="d in days" :key="d" class="text-center tabular-nums group relative"
             :class="[ed.month.value.staffing.dayAdjust[d] ? 'text-accent font-semibold' : 'text-fg-secondary', phaseCls(d)]"
             :title="ed.month.value.staffing.dayAdjust[d] ? `已微調 ${ed.month.value.staffing.dayAdjust[d]}` : '滑到此處可 ±1 微調'">
             {{ quota?.offSlots[d - 1] }}
@@ -577,6 +660,31 @@ const statusOf = (id: string, itemId: string) => {
         </tr>
       </tfoot>
     </table>
+
+    <!-- 單日人力 -->
+    <div v-if="needEdit && needPreview" class="fixed inset-0 z-50" @mousedown.self="needEdit = null" @keydown.esc="needEdit = null">
+      <div class="absolute w-60 bg-surface border border-hairline rounded-lg shadow-2xl p-3 text-xs text-fg space-y-2" role="dialog" aria-label="單日人力"
+        :style="{ left: needEdit.x + 'px', bottom: needEdit.bottom + 'px' }">
+        <div class="font-semibold">{{ Number(ym.slice(4)) }}/{{ needEdit.day }}（{{ heads[needEdit.day - 1].dow }}）當天人力</div>
+        <div v-for="k in NEED_KEYS" :key="k" class="flex items-center gap-2">
+          <span class="w-6 font-medium">{{ k }}</span>
+          <button class="w-6 h-6 rounded border border-hairline hover:bg-elevated" :aria-label="`${k} 減 1`" @click="stepNeed(k, -1)">−</button>
+          <span class="w-6 text-center tabular-nums font-semibold" :class="needEdit.need[k] !== needPreview.std[k] ? 'text-accent' : ''">{{ needEdit.need[k] }}</span>
+          <button class="w-6 h-6 rounded border border-hairline hover:bg-elevated" :aria-label="`${k} 加 1`" @click="stepNeed(k, 1)">+</button>
+          <span class="text-muted">人力表 {{ needPreview.std[k] }}</span>
+        </div>
+        <div class="pt-2 border-t border-hairline text-fg-secondary space-y-0.5 tabular-nums">
+          <div>當日可休 {{ needPreview.off[0] }}<b v-if="needPreview.off[0] !== needPreview.off[1]" class="text-accent"> → {{ needPreview.off[1] }}</b></div>
+          <div v-for="t in needPreview.totals" :key="t.name">{{ t.name }} 配額總數 {{ t.from }}<b v-if="t.from !== t.to" class="text-accent"> → {{ t.to }}</b></div>
+          <div v-if="needTotal(needEdit.need) > needPreview.staff" class="text-danger">超過當天在職人數（{{ needPreview.staff }} 人）</div>
+        </div>
+        <div class="flex gap-2">
+          <button class="px-2.5 py-1 rounded bg-accent text-white" @click="applyNeed()">套用</button>
+          <button v-if="ed.month.value?.staffing.dayNeed?.[needEdit.day]" class="px-2 py-1 rounded border border-hairline hover:bg-elevated" @click="applyNeed(true)">恢復人力表</button>
+          <button class="ml-auto px-2 py-1 text-muted" @click="needEdit = null">取消</button>
+        </div>
+      </div>
+    </div>
 
     <!-- 環形選單 -->
     <div v-if="radial" class="fixed inset-0 z-50" @mousedown.self="closeMenus">
@@ -627,6 +735,23 @@ const statusOf = (id: string, itemId: string) => {
 .name-grip { position: absolute; top: 0; right: 0; bottom: 0; width: 7px; cursor: col-resize; touch-action: none; border-right: 2px solid transparent; }
 .name-grip:hover, .name-grip:active { border-right-color: var(--color-accent); }
 th > .name-grip { border-right-color: var(--color-hairline); }
+/* 單日人力：可以改的日子做成浮雕按鈕，滑過更凸、按下凹陷；不能改的只顯示平面數字 */
+.need-btn { display: block; width: calc(100% - 6px); margin: 3px; padding: 1px 0; border: 1px solid transparent; border-radius: 5px; color: var(--color-fg-secondary); cursor: default; }
+.need-btn.is-open {
+  --face: color-mix(in srgb, var(--color-accent) 10%, var(--color-surface));
+  color: var(--color-fg); font-weight: 600; cursor: pointer;
+  border-color: color-mix(in srgb, var(--color-accent) 40%, var(--color-surface));
+  background: linear-gradient(color-mix(in srgb, white 35%, var(--face)), var(--face));
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.55), inset 0 -2px 0 rgb(0 0 0 / 0.14), 0 1px 2px rgb(0 0 0 / 0.3);
+  transition: transform 0.08s, box-shadow 0.08s;
+}
+:global(:root[data-theme="dark"] .need-btn.is-open) { background: linear-gradient(color-mix(in srgb, white 14%, var(--face)), var(--face)); box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.22), inset 0 -2px 0 rgb(0 0 0 / 0.35), 0 1px 2px rgb(0 0 0 / 0.6); }
+.need-btn.is-own { color: var(--color-accent); border-color: var(--color-accent); font-weight: 700; }
+.need-btn.is-open:hover, .need-btn.is-open:focus-visible {
+  background: linear-gradient(color-mix(in srgb, white 22%, var(--color-accent)), var(--color-accent)); border-color: var(--color-accent); color: #fff;
+  transform: translateY(-1px); box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.45), inset 0 -2px 0 rgb(0 0 0 / 0.25), 0 3px 5px rgb(0 0 0 / 0.35);
+}
+.need-btn.is-open:active, .need-btn.is-open.is-active { background: var(--color-accent); color: #fff; transform: translateY(1px); box-shadow: inset 0 2px 4px rgb(0 0 0 / 0.45); }
 .sched-grid td.cell { transition: box-shadow 0.08s; }
 .sched-grid td.is-rest:not([style*="background"]) { background: color-mix(in srgb, var(--color-danger) 5%, transparent); }
 .sched-grid td.is-pre span:first-child { color: var(--color-danger) !important; }
