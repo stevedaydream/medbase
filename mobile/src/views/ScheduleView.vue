@@ -237,6 +237,11 @@ const myStats = computed(() => {
   return { counts, hours }
 })
 
+/** 全部班表：點名字標示整行，再點一次取消；換月份時清除 */
+const markedRow = ref('')
+const toggleRow = (name: string) => { markedRow.value = markedRow.value === name ? '' : name }
+watch(sYM, () => { markedRow.value = '' })
+
 const tableBox = ref<HTMLElement | null>(null)
 watch([rows, tableBox, tab], async () => {
   if (tab.value !== 'all' || !tableBox.value || !rows.value.length || !isToday(sy.value, sm.value, today.getDate())) return
@@ -441,8 +446,12 @@ const fmtTime = (iso: string) => { const d = new Date(iso); return `${d.getMonth
           </thead>
           <tbody>
             <tr v-for="r in sortedRows" :key="r.name" class="border-t border-hairline" :class="isMine(r.name) ? 'bg-accent/10' : ''">
-              <td class="sticky left-0 z-10 px-3 py-2 font-bold whitespace-nowrap" :class="isMine(r.name) ? 'bg-sunken text-accent shadow-[inset_3px_0_0_var(--color-accent)]' : 'bg-sunken text-fg'">{{ r.name }}</td>
-              <td v-for="(c, i) in r.days.slice(0, sDays)" :key="i" class="p-0.5 text-center text-sm font-bold">
+              <td class="sticky left-0 z-10 p-0 font-bold whitespace-nowrap"
+                :class="markedRow === r.name ? 'bg-accent text-white' : isMine(r.name) ? 'bg-sunken text-accent shadow-[inset_3px_0_0_var(--color-accent)]' : 'bg-sunken text-fg'">
+                <button class="w-full h-10 px-3 text-left" :aria-pressed="markedRow === r.name" @click="toggleRow(r.name)">{{ r.name }}</button>
+              </td>
+              <td v-for="(c, i) in r.days.slice(0, sDays)" :key="i" class="p-0.5 text-center text-sm font-bold"
+                :class="markedRow === r.name ? 'bg-accent/30 shadow-[inset_0_2px_0_var(--color-accent),inset_0_-2px_0_var(--color-accent)]' : ''">
                 <div class="min-w-8 h-9 rounded-xl border flex items-center justify-center"
                   :class="[isToday(sy, sm, i + 1) ? 'border-accent border-2' : 'border-hairline', hasColor(c) ? '' : 'bg-surface']" :style="codeStyle(c)">
                   <template v-if="c">{{ c }}</template>
